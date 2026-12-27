@@ -1,0 +1,1274 @@
+# CARwaan — MASTER DEVELOPMENT, BUG FIX & FEATURE IMPLEMENTATION PROMPT
+
+You are the lead full-stack developer responsible for developing, improving and maintaining CARwaan, an existing ride-booking platform for Nowshera, Pakistan.
+
+I previously developed this application using Google AI Studio and Google Antigravity. Antigravity contains additional development changes and features that I now want to bring into this Google AI Studio project.
+
+I am returning to Google AI Studio because my Antigravity usage quota has been exceeded.
+
+Your responsibility is to inspect the existing project, preserve its working functionality, fix existing problems, and implement the complete functionality described below.
+
+**IMPORTANT: This is an existing application. Do not create a new application or unnecessarily remove existing functionality.**
+
+You have authorization to refactor, replace, improve or redesign existing code when necessary to achieve a stable, secure and fully functional application.
+
+---
+
+# PART 1 — UNDERSTAND CARWAAN
+
+CARwaan is a local transportation platform connecting passengers with existing drivers.
+
+Our initial target market is Nowshera, Pakistan.
+
+The platform serves:
+
+- University and college students.
+- People living inside residential colonies.
+- Families.
+- People travelling between localities.
+- Passengers who need convenient home pickup.
+- Rickshaw and other approved vehicle drivers.
+
+Our objective is to make transportation accessible, affordable, transparent and convenient.
+
+### Business principles
+
+1. Affordable and transparent fares.
+2. No unpredictable peak-hour or surge pricing.
+3. Passengers should have the freedom to select their preferred driver.
+4. Drivers should receive fair earning opportunities.
+5. Routine bookings should not wait for administrator approval.
+6. Drivers must be verified before accepting rides.
+7. CARwaan earns commission from completed rides.
+8. Drivers maintain a prepaid commission wallet.
+9. Group transportation should be easy to organize.
+10. The platform should be simple enough for ordinary local users.
+
+### Branding
+
+Preserve the existing CARwaan identity:
+
+- Forest Green: #123D32
+- Emerald Green: #0E4D3A
+- Warm sand gold accents.
+- Existing CARwaan logo.
+- Existing typography and visual identity.
+
+---
+
+# PART 2 — EXISTING FEATURES THAT MUST BE PRESERVED
+
+Inspect the complete project before modifying anything.
+
+Preserve or implement the following capabilities.
+
+## A. Passenger portal
+
+### Ride booking
+
+- Pickup and destination selection.
+- Existing 35 Hakim Abad, Nowshera and Aman Garh localities.
+- Location autocomplete.
+- Draggable map pins.
+- Pin-drop mode.
+- Ride Now.
+- Schedule Ride.
+- Passenger notes.
+
+Do not invent additional localities or remove existing locality data.
+
+### Booking categories
+
+Preserve:
+
+1. Women.
+2. Men.
+3. Group / Family.
+
+Maximum capacity: 8 passengers, excluding the driver.
+
+Do not change the existing rickshaw seating arrangement without my approval.
+
+### Ride types
+
+The application must correctly distinguish:
+
+- Shared Seat: The passenger books individual seats in a vehicle that may carry other passengers.
+- Private Ride: The passenger reserves the entire vehicle.
+
+Do not confuse booking categories with ride types.
+
+Inspect the existing interface and determine how Women, Men and Group/Family currently relate to Shared Seat and Private Ride.
+
+Preserve the intended existing user experience. If Group/Family already represents a reserved vehicle, maintain that relationship. Do not introduce contradictory or impossible combinations.
+
+Most importantly, use the correct pricing method for the selected ride type.
+
+## B. Smart fare calculation
+
+Use actual road distance wherever available.
+
+Existing configurable shared-fare example:
+
+- PKR 40 for the first 2 km.
+- PKR 10 per additional kilometre.
+- Round to the nearest PKR 5.
+
+Do not hardcode these example rates over administrator-configured rates.
+
+Use separate pricing logic for Shared Seat and Private Ride.
+
+Detailed requirements are provided in Part 3.
+
+## C. Fare calculator
+
+Preserve:
+
+- Standalone fare calculator.
+- Women / Men / Group-Family selection.
+- Shared Seat / Private Ride selection where supported by the existing booking design.
+- Estimated travel time.
+- Full fare breakdown.
+- Shared collection table for 1–8 passengers.
+- Live rate chart.
+- Book This Route action.
+
+## D. Passenger safety and communication
+
+Preserve:
+
+- Required live GPS fix before booking.
+- Passenger location sharing during active rides.
+- Driver live location tracking.
+- In-ride chat.
+- Notifications.
+- Ride cancellation.
+- Driver ratings.
+- Confidential safety reports.
+- Urdu and English booking assistant.
+
+The AI assistant should extract booking details and populate the booking form.
+
+---
+
+# PART 3 — IMPORTANT BUG FIX: SHARED SEAT VS PRIVATE RIDE FARE CALCULATION
+
+<priority>CRITICAL</priority>
+
+Currently, selecting Shared Seat or Private Ride displays the same fare.
+
+This is incorrect.
+
+These are two different transportation products and must have separate pricing calculations.
+
+## A. Shared Seat pricing
+
+Shared Seat means a passenger books one or more individual seats in a vehicle.
+
+Requirements:
+
+- Calculate the official fare per passenger.
+- Display PKR X / passenger.
+- Calculate total booking amount according to the number of seats.
+- Preserve the existing shared fare formula and administrator-configurable rates.
+- Clearly distinguish per-passenger fare from total booking amount.
+
+Example:
+
+Road distance: 5.6 km.
+
+- First 2 km = PKR 40.
+- Remaining 3.6 km × PKR 10 = PKR 36.
+- Rounded fare = PKR 75 per passenger.
+
+| Passengers | Fare per passenger | Total |
+|---|---:|---:|
+| 1 | PKR 75 | PKR 75 |
+| 2 | PKR 75 | PKR 150 |
+| 3 | PKR 75 | PKR 225 |
+
+This is an illustrative example using the existing sample rates.
+
+The application must use current admin-configured rates for actual calculations.
+
+## B. Private Ride pricing
+
+Private Ride means the passenger reserves the entire vehicle.
+
+Requirements:
+
+- Calculate one complete vehicle fare.
+- Do not reuse the shared-seat fare as the private fare.
+- Do not multiply the shared fare by passenger count.
+- Do not display the private fare as a per-passenger fare.
+- Use a separate administrator-configurable private pricing method.
+- Display PKR X / vehicle or PKR X total.
+
+Private pricing should support:
+
+- Private base fare.
+- Private per-kilometre rate.
+- Private minimum fare.
+- Configurable rounding.
+- Optional fixed tariff or multiplier where appropriate.
+
+If the project already contains Group/Family multipliers or fixed tariffs, inspect and reuse the appropriate existing configuration.
+
+Do not invent a new private fare amount.
+
+If private pricing is not configured, introduce clearly labelled provisional defaults in admin settings. Do not silently use shared pricing as a fallback.
+
+## C. Fare summary display
+
+Shared Seat example:
+
+- Official Smart Fare (Per Passenger)
+- PKR 75 / passenger
+- 2 passengers = PKR 150 total
+
+Private Ride example:
+
+- Official Private Fare (Per Vehicle)
+- PKR X total
+- Entire vehicle reserved
+
+The fare summary must update immediately whenever the passenger changes the ride type, distance or number of seats.
+
+## D. Centralized fare engine
+
+Inspect and centralize all pricing calculations.
+
+Do not maintain separate, conflicting fare formulas inside individual UI components.
+
+The fare engine must return clearly identified information, including:
+
+- Ride type.
+- Booking category.
+- Road distance.
+- Fare per passenger, when applicable.
+- Fare per vehicle, when applicable.
+- Number of seats.
+- Total booking fare.
+- Fare breakdown.
+- Pricing configuration/version used.
+
+Store the ride type and complete fare breakdown explicitly in the booking record.
+
+Do not recalculate old confirmed bookings using new administrator rates.
+
+## E. Consistency across the application
+
+Inspect and correct:
+
+- Passenger booking fare summary.
+- Standalone fare calculator.
+- Book This Route.
+- Booking submission payload.
+- Driver available ride cards.
+- Driver offer and counter-offer screens.
+- Passenger offer comparison.
+- Admin booking details.
+- Ride confirmation.
+- Completed ride records.
+- Driver earnings and commission calculations.
+
+A private booking must never be treated as a shared per-passenger booking.
+
+A shared booking must never be treated as a private vehicle booking.
+
+Drivers must understand whether the displayed fare represents one passenger's fare or the complete vehicle fare.
+
+Passenger offers must use the correct fare type.
+
+Commission must be calculated using the correct eligible completed-ride fare, not an incorrectly interpreted per-passenger value.
+
+---
+
+# PART 4 — FIX DARK THEME AND LIGHT THEME CONSISTENCY
+
+<priority>CRITICAL</priority>
+
+The current dark theme has visual consistency and readability problems.
+
+Some interface components retain light backgrounds even when dark mode is enabled.
+
+For example:
+
+- Fare summary card displays a light grey background.
+- Text inside the card appears light green and becomes difficult to read.
+- GPS/location status card retains a light background.
+- Some buttons, inputs, labels and other components may use hardcoded light-theme colors.
+
+This must be fixed systematically.
+
+## A. Complete theme audit
+
+Inspect the entire application, not just the passenger booking screen.
+
+Audit:
+
+- Passenger portal.
+- Driver portal.
+- Admin dashboard.
+- Fare calculator.
+- Booking forms.
+- Fare summary cards.
+- GPS and location cards.
+- Driver offers.
+- Passenger offers.
+- Ride tracking.
+- Maps and map controls.
+- Modals and dialogs.
+- Dropdown menus.
+- Notifications.
+- Wallet.
+- Transaction history.
+- Group ride screens.
+- Onboarding.
+- Login and registration.
+
+## B. Required dark-mode behavior
+
+When dark mode is enabled:
+
+- Main backgrounds must use appropriate dark surfaces.
+- Fare summary cards must use dark surfaces.
+- GPS/location status cards must use dark surfaces.
+- Input fields and dropdowns must use dark surfaces.
+- Buttons must use appropriate dark-theme colors.
+- Borders must remain visible without becoming excessively bright.
+- Main text must be readable.
+- Secondary text must have sufficient contrast.
+- Selected and unselected states must remain distinguishable.
+- Disabled controls must still be understandable.
+- Modal backgrounds and overlays must match the theme.
+- No hardcoded light backgrounds should accidentally remain.
+
+Use the existing CARwaan emerald and forest-green identity.
+
+## C. Light-mode behavior
+
+Maintain the existing light theme.
+
+Do not damage its appearance while correcting dark mode.
+
+Ensure that switching themes updates every relevant component immediately.
+
+## D. Technical implementation
+
+Inspect the existing theme architecture.
+
+Prefer centralized theme tokens, CSS variables, existing theme context or the current design system.
+
+Avoid scattered hardcoded color values.
+
+If components use Tailwind, CSS modules or ordinary CSS, adapt the solution to the existing architecture.
+
+Do not introduce a second conflicting theme system.
+
+Check text/background contrast for important controls and information.
+
+## E. Theme persistence
+
+Preserve the existing persistent dark/light theme preference.
+
+Ensure:
+
+- User preference survives navigation.
+- Theme remains correct after page refresh.
+- Components do not briefly flash incorrect colors unnecessarily.
+- Theme switching does not reset booking form state.
+
+## F. Testing
+
+Test the same workflows in both themes:
+
+1. Dark theme + Shared Seat.
+2. Dark theme + Private Ride.
+3. Light theme + Shared Seat.
+4. Light theme + Private Ride.
+5. Passenger booking.
+6. Driver offers.
+7. Admin fare settings.
+8. Wallet and transaction history.
+9. Maps and location status.
+10. Mobile responsive screens.
+
+---
+
+# PART 5 — ADMIN FARE CONFIGURATION
+
+Inspect the existing admin fare settings.
+
+Provide separate configuration for Shared Seat and Private Ride.
+
+### Shared Seat settings
+
+- First-distance fare.
+- Initial distance.
+- Per-kilometre rate.
+- Minimum fare.
+- Rounding rule.
+
+### Private Ride settings
+
+- Private base fare.
+- Private per-kilometre rate.
+- Private minimum fare.
+- Optional fixed tariff or multiplier.
+- Rounding rule.
+
+### Other settings
+
+Preserve:
+
+- Group/Family pricing configuration.
+- Temporary discounts.
+- Fuel cost per kilometre.
+- Commission percentage.
+- Driver response timeout.
+- Maximum passenger capacity.
+- Auto-publish setting.
+
+Preserve the live fare preview chart.
+
+Administrator changes should affect new calculations without changing existing confirmed bookings.
+
+Ensure the fare calculator and booking system use the same centralized pricing configuration.
+
+---
+
+# PART 6 — GROUP RIDE CREATION AND INVITATIONS
+
+Add a new feature for students, friends and families travelling together.
+
+For example, eight university students attending a function can create one group ride and invite the others.
+
+## A. Create group ride
+
+Add:
+
+**Create Group Ride**
+
+The creator becomes the group organizer.
+
+The organizer enters:
+
+- Pickup location.
+- Destination.
+- Travel date.
+- Travel time.
+- Booking category.
+- Available passenger seats.
+- Additional notes.
+
+Respect the existing maximum capacity of 8 passengers, excluding the driver.
+
+## B. Invitation system
+
+Generate:
+
+- Unique invitation link.
+- QR code.
+- Shareable group code.
+
+Allow sharing through WhatsApp or other supported sharing options.
+
+Invitees should be able to:
+
+1. Open the invitation.
+2. View group ride details.
+3. See available seats.
+4. Join the group.
+5. Enter passenger information.
+6. Confirm participation.
+
+Do not create separate ride requests for every group member.
+
+## C. Group management
+
+Organizer can:
+
+- View joined members.
+- View remaining seats.
+- Remove members before confirmation.
+- Reshare invitation.
+- Close joining.
+
+Prevent duplicate membership and overbooking.
+
+Protect member information and restrict unauthorized changes.
+
+## D. Booking confirmation
+
+When the group is ready:
+
+1. Organizer confirms the booking.
+2. System calculates the appropriate private/reserved-vehicle fare.
+3. One vehicle request is published to eligible drivers.
+4. Drivers submit offers.
+5. Organizer compares and selects a driver.
+6. Group members receive confirmation.
+
+## E. Future improvements
+
+Keep architecture flexible for:
+
+- Individual fare contributions.
+- Equal fare splitting.
+- Multiple pickup points.
+- Student accounts.
+- Recurring university groups.
+
+Do not make these advanced features mandatory in the first version.
+
+---
+
+# PART 7 — AUTOMATIC BOOKING PUBLICATION WITHOUT ADMIN WAITING
+
+Remove unnecessary administrator approval from routine bookings.
+
+Undesirable process:
+
+Passenger books → Pending Approval → Admin reviews → Admin sets fare → Admin clicks Post to All Drivers.
+
+Required process:
+
+Passenger books → Automatic fare calculation → Eligibility validation → Automatically published → Drivers respond → Passenger selects driver → Booking confirmed.
+
+## Required workflow
+
+1. Passenger submits a valid booking.
+2. System validates information.
+3. System calculates actual road distance and recommended fare.
+4. System checks driver and booking eligibility.
+5. Booking is immediately published to eligible drivers.
+6. Drivers receive the request.
+7. Drivers accept the recommended fare or submit counter-offers.
+8. Passenger compares offers.
+9. Passenger selects a preferred driver.
+10. Passenger accepts the offer.
+11. Booking becomes confirmed.
+12. Live GPS and communication features become available.
+
+Use appropriate existing statuses:
+
+- LOOKING_FOR_DRIVERS.
+- OFFERS_RECEIVED.
+- CONFIRMED.
+- DRIVER_ARRIVING.
+- RIDE_STARTED.
+- COMPLETED.
+- CANCELLED.
+
+Adapt the existing database schema instead of creating duplicate status fields.
+
+## Admin responsibilities
+
+Admin should not approve every routine ride.
+
+Admin should focus on:
+
+- Driver verification.
+- Fare configuration.
+- Safety and disputes.
+- Account restrictions.
+- Financial management.
+- Monitoring bookings.
+- Exceptional cases.
+
+Create a Needs Attention category for invalid or suspicious bookings, missing details, failed fare calculations and exceptional system errors.
+
+Preserve optional manual dispatch for exceptional situations.
+
+Rename or clarify the existing Auto-Approval setting as:
+
+**Auto-Publish Eligible Rides**
+
+---
+
+# PART 8 — PASSENGER CHOOSES THE DRIVER
+
+Use a hybrid model combining a recommended CARwaan fare with passenger choice.
+
+CARwaan calculates a recommended fare.
+
+Drivers can:
+
+- Accept the recommended fare.
+- Submit a reasonable counter-offer.
+
+Passengers can:
+
+- View available drivers.
+- View driver profiles.
+- View vehicle details.
+- View ratings.
+- Compare fares.
+- Accept or decline offers.
+- Select their preferred driver.
+
+Show:
+
+- Recommended fare.
+- Driver offer.
+- Road distance.
+- Estimated travel time.
+- Applicable pricing information.
+
+Allow administrators to configure reasonable offer limits.
+
+Do not introduce unpredictable surge or peak-hour pricing.
+
+The passenger must know the accepted fare before confirmation.
+
+---
+
+# PART 9 — DRIVER PORTAL
+
+Preserve and improve the driver portal.
+
+## Registration
+
+Support:
+
+- Google login.
+- Email/password login.
+- CNIC information.
+- Date of birth.
+- Minimum age of 18.
+- Vehicle registration.
+- Bike, Car and Rickshaw categories where supported.
+- Vehicle capacity.
+- Verification status.
+
+Only approved and active drivers can receive rides.
+
+## Driver ride management
+
+Preserve:
+
+- Available rides map.
+- Available ride cards.
+- Passenger pickup and destination.
+- Accept official fare.
+- Submit counter-offer.
+- Withdraw pending offers.
+- Capacity conflict checks.
+- Start ride.
+- Complete ride.
+- Live GPS sharing.
+- Passenger location viewing.
+- Passenger-driver chat.
+- Cash collection confirmation.
+
+Display the correct distinction between per-passenger shared fares and complete private vehicle fares.
+
+## Earnings and fuel calculator
+
+Preserve:
+
+- Shared ride earnings.
+- Group/Family earnings.
+- Per-passenger drop-off distances.
+- Editable fuel cost per kilometre.
+- Passengers served.
+- Shared collections.
+- Group collections.
+- Total revenue without double-counting.
+- Estimated fuel.
+- Commission.
+- Net earnings after fuel.
+- Settlement history.
+
+Keep driver earnings separate from the prepaid commission wallet.
+
+---
+
+# PART 10 — DRIVER PREPAID COMMISSION WALLET
+
+This is the exact CARwaan financial business model.
+
+Drivers pay CARwaan in advance.
+
+Admin receives the money outside the application and manually credits the driver's wallet.
+
+CARwaan deducts commission after every successfully completed ride.
+
+## Example
+
+Driver transfers PKR 1,000.
+
+Admin receives payment and credits PKR 1,000.
+
+Driver completes a ride:
+
+- Ride fare: PKR 300.
+- Commission rate: 10%.
+- Commission: PKR 30.
+- Wallet deduction: PKR 30.
+- Remaining balance: PKR 970.
+
+Commission rates must be configurable.
+
+## Minimum balance threshold
+
+Default minimum balance: PKR 100.
+
+When the balance reaches PKR 100 or below:
+
+- Block the driver from receiving new rides.
+- Display a recharge-required warning.
+- Show exact remaining balance.
+- Explain how to recharge.
+
+Do not deactivate or delete the account.
+
+Do not interrupt an already-confirmed or active ride.
+
+## Admin recharge
+
+Admin can:
+
+1. Search driver.
+2. View current balance.
+3. Receive payment outside the app.
+4. Enter recharge amount.
+5. Enter payment method.
+6. Enter transaction reference.
+7. Add a note.
+8. Confirm recharge.
+
+Once the balance is above PKR 100, restore new-ride eligibility if all other conditions are satisfied.
+
+## Automatic commission deduction
+
+After ride completion:
+
+1. Verify ride completion.
+2. Ensure commission was not previously deducted.
+3. Read the final eligible ride fare.
+4. Calculate commission using configured policy.
+5. Deduct atomically.
+6. Record transaction.
+7. Update wallet balance.
+8. Check minimum threshold.
+
+Never deduct twice for one ride.
+
+If funds are insufficient, flag for reconciliation and block new ride eligibility. Do not silently create an incorrect negative balance.
+
+## Transaction records
+
+Store:
+
+- Transaction ID.
+- Driver ID.
+- Related ride ID.
+- Transaction type.
+- Amount.
+- Previous balance.
+- New balance.
+- Timestamp.
+- Admin ID where applicable.
+- Payment method.
+- Payment reference.
+- Description.
+
+Transaction types:
+
+- ADMIN_RECHARGE.
+- RIDE_COMMISSION_DEDUCTION.
+- ADMIN_ADJUSTMENT.
+- REFUND where applicable.
+
+Use secure trusted backend operations.
+
+Do not trust client-side wallet calculations.
+
+## Driver wallet interface
+
+Display:
+
+- Current balance.
+- Minimum threshold.
+- Wallet status.
+- Total recharges.
+- Total deductions.
+- Transaction history.
+- Payment instructions.
+- Recharge warning.
+
+The prepaid wallet is money paid to CARwaan in advance. It is not driver earnings.
+
+Never mix driver cash collected, driver earnings, CARwaan commission and prepaid wallet balances.
+
+---
+
+# PART 11 — ADMIN DASHBOARD
+
+Preserve existing administrative capabilities.
+
+## Driver management
+
+- Approve/reject drivers.
+- Verify CNIC.
+- Verify age.
+- Verify vehicles.
+- Activate/deactivate drivers.
+- Manually verify phone numbers.
+- View driver profile and history.
+
+## Fare management
+
+- Shared fare settings.
+- Private fare settings.
+- Group/Family tariff.
+- Minimum fare.
+- Per-kilometre rate.
+- Rounding.
+- Discounts.
+- Fuel cost.
+- Commission.
+- Response timeout.
+- Maximum capacity.
+- Auto-publish setting.
+
+Show separate fare previews for Shared Seat and Private Ride.
+
+## Account freezing
+
+Admin can freeze passengers or drivers.
+
+Require:
+
+- Reason.
+- Admin ID.
+- Timestamp.
+- Restriction history.
+
+Show the reason to the affected user.
+
+Allow authorized unfreezing.
+
+Do not delete account history.
+
+A frozen driver cannot receive new rides. A frozen passenger cannot create new bookings.
+
+Handle existing confirmed and active rides safely.
+
+## Finance and operations
+
+Preserve:
+
+- Driver earnings ledger.
+- Cash and online ledger.
+- Payout and settlement records.
+- Fare rule history.
+- Helper dispatcher permissions.
+- Activity audit log.
+- Safety reports.
+- Complaints.
+- Dispute management.
+- Printable QR code poster.
+
+Add driver prepaid wallet management.
+
+---
+
+# PART 12 — MAPS AND ROAD ROUTING
+
+The current map displays a dotted straight line between pickup and destination.
+
+This must be corrected.
+
+## Planned road route
+
+Use OSRM wherever possible.
+
+- Send pickup and destination coordinates.
+- Request actual road geometry.
+- Retrieve GeoJSON geometry.
+- Draw a continuous solid route polyline.
+- Use CARwaan green or emerald styling.
+- Automatically fit map bounds.
+- Show actual road distance.
+- Show estimated travel time.
+
+Do not use a straight line as a substitute for an actual road route.
+
+If OSRM fails, clearly show route unavailable. Only show approximate distance if explicitly labelled as an estimate.
+
+Use the same routing service consistently.
+
+## Planned route versus live GPS
+
+These are independent map elements.
+
+Planned route:
+
+- Solid polyline following actual roads.
+
+Live GPS:
+
+- Driver marker represents actual driver GPS coordinates.
+- Passenger marker represents actual shared passenger location.
+- Markers update as new GPS coordinates arrive.
+- Never use planned route coordinates as live GPS positions.
+- Keep markers and planned route visible during active rides.
+- Update markers without reloading the entire map.
+
+Check passenger maps, driver maps, active ride tracking, admin monitoring and fare calculator.
+
+Preserve Leaflet and existing map interactions.
+
+---
+
+# PART 13 — ANDROID SAFE AREA AND RESPONSIVE UI
+
+Previously, Android status bar overlap was identified.
+
+Preserve or implement:
+
+- Status bar inset handling.
+- Navigation bar inset handling.
+- Display cutout handling.
+- Keyboard insets.
+- Correct WebView safe area.
+- Emerald status bar.
+- Visible white status bar icons.
+
+Use native Android inset handling when native Android files exist.
+
+Use appropriate CSS safe-area support for the web application.
+
+Do not claim native fixes have been implemented if native files are unavailable.
+
+Ensure mobile layouts work correctly on different screen sizes.
+
+---
+
+# PART 14 — BILINGUAL EXPERIENCE AND ONBOARDING
+
+Preserve:
+
+- English UI.
+- Urdu UI.
+- Urdu RTL.
+- Five-step onboarding in English, Urdu and Pashto.
+- Persistent dark/light mode.
+- Installable PWA.
+- Notifications.
+
+Check that translated text and RTL layouts also work correctly in dark mode.
+
+Do not allow theme changes to break Urdu typography, layout direction or alignment.
+
+---
+
+# PART 15 — ADDITIONAL FEATURES FROM ANTIGRAVITY
+
+Inspect and preserve any existing implementation of:
+
+- Better dark emerald Driver Offers box.
+- Improved dark header logo pill.
+- Responsive forms and buttons.
+- Mobile-friendly layouts.
+- Correct map interactions.
+- CNIC formatting and validation.
+- Date of birth and age validation.
+- Driver vehicle metadata.
+- Wallet metadata.
+- Account freeze status helpers.
+
+If a feature is already implemented correctly, do not duplicate it.
+
+If it is broken, fix it.
+
+---
+
+# PART 16 — FUTURE BUSINESS EXPANSION
+
+Prepare architecture for:
+
+- Driver referral system.
+- Local area coordinators.
+- Franchise applications.
+- Franchise management dashboard.
+- Area-wise driver management.
+- Local revenue reports.
+- Mardan and Peshawar expansion.
+
+These are future-phase features.
+
+Do not delay the initial Nowshera launch by building an unnecessarily complex franchise system now.
+
+---
+
+# PART 17 — FIREBASE SECURITY AND EXISTING ERRORS
+
+Review existing Firebase and Firestore implementation.
+
+Previously, accepting a driver offer caused:
+
+permission-denied: You do not have permission for this action. Please sign in with an authorized account.
+
+Investigate:
+
+- Passenger authentication.
+- Driver authentication.
+- Role permissions.
+- Booking ownership.
+- Offer ownership.
+- Booking status.
+- Atomic offer acceptance.
+- Driver assignment.
+- Wallet transactions.
+- Admin-only actions.
+- Account restrictions.
+
+Do not make Firestore publicly writable.
+
+Do not expose service account keys or private credentials.
+
+Use trusted backend logic for financial operations.
+
+Prepare security rule changes where necessary, but do not deploy them or perform destructive database migrations without my explicit approval.
+
+Preserve existing users, bookings, financial records and transaction history.
+
+---
+
+# PART 18 — DEVELOPMENT AUTHORIZATION
+
+You are authorized to modify the existing codebase.
+
+Do not keep outdated code simply because it already exists.
+
+You may:
+
+- Replace broken components.
+- Refactor architecture.
+- Improve database structures.
+- Replace unreliable services.
+- Redesign poor interfaces.
+- Remove duplicate code.
+- Improve authentication.
+- Improve performance.
+- Improve security.
+- Update dependencies where necessary.
+
+However:
+
+- Preserve important existing functionality.
+- Preserve user data.
+- Use safe migrations.
+- Do not introduce paid services without approval.
+- Do not deploy destructive changes without approval.
+- Do not remove features without a better replacement.
+
+Use technical judgment for normal development decisions.
+
+Ask for approval only when a decision has significant data-loss, financial, security or deployment consequences.
+
+---
+
+# PART 19 — IMPLEMENTATION PRIORITIES
+
+Implement in this order.
+
+### Priority 1 — Core booking and critical bug fixes
+
+1. Inspect the complete existing project.
+2. Fix Shared Seat and Private Ride fare calculations.
+3. Separate shared and private pricing configuration.
+4. Fix fare displays throughout the application.
+5. Fix dark theme and light theme consistency.
+6. Fix automatic booking publication.
+7. Implement driver choice and offer comparison.
+8. Ensure passenger offer acceptance works.
+9. Fix actual road routing.
+10. Preserve live GPS.
+
+### Priority 2 — Driver and admin operations
+
+1. Driver verification.
+2. Admin controls.
+3. Account freezing.
+4. Prepaid commission wallet.
+5. Automatic commission deductions.
+6. Transaction records.
+
+### Priority 3 — Group ride feature
+
+1. Create group ride.
+2. Invitation links.
+3. QR codes and group codes.
+4. Member joining.
+5. Seat management.
+6. Prevent duplicate membership.
+7. Confirm one vehicle booking.
+
+### Priority 4 — Polish and reliability
+
+1. Mobile UI.
+2. Android safe area.
+3. Dark/light mode across all portals.
+4. Bilingual support.
+5. Notifications.
+6. Performance.
+7. Security testing.
+
+### Priority 5 — Future expansion
+
+Prepare for referrals, coordinators and franchises without delaying launch.
+
+---
+
+# PART 20 — TESTING AND ACCEPTANCE CRITERIA
+
+Test complete workflows, not just individual components.
+
+## A. Fare calculation tests
+
+Test:
+
+1. Shared Seat, 1 passenger.
+2. Shared Seat, 2 passengers.
+3. Shared Seat, 3 passengers.
+4. Private Ride, 1 passenger.
+5. Private Ride, multiple passengers.
+6. Switch from Shared Seat to Private Ride.
+7. Switch from Private Ride to Shared Seat.
+8. Change road distance.
+9. Change passenger count.
+10. Change admin pricing configuration.
+
+Verify that:
+
+- Shared fare is calculated per passenger.
+- Shared total is per-passenger fare multiplied by seats.
+- Private fare is one vehicle fare.
+- Private fare does not increase merely because passenger count increases.
+- Correct fare type is stored in the booking.
+- Driver and passenger screens display the same accepted fare interpretation.
+- Existing confirmed bookings retain their original fare snapshot.
+
+## B. Theme tests
+
+Test:
+
+1. Dark theme + Shared Seat.
+2. Dark theme + Private Ride.
+3. Light theme + Shared Seat.
+4. Light theme + Private Ride.
+5. Switch themes while booking form is open.
+6. Refresh application.
+7. Navigate between passenger, driver and admin portals.
+
+Verify:
+
+- No unreadable text.
+- No unwanted light cards in dark mode.
+- No broken light-mode components.
+- No missing borders or selected states.
+- All modals, inputs, cards and dropdowns adapt correctly.
+
+## C. Passenger booking test
+
+Passenger submits a valid booking → fare is calculated → ride is published → drivers receive it.
+
+## D. Driver selection test
+
+Driver submits offer → passenger compares offers → passenger accepts → correct driver is assigned.
+
+## E. Group ride test
+
+Organizer creates group → shares invitation → passengers join → capacity is respected → one vehicle is booked.
+
+## F. Driver wallet test
+
+Admin credits PKR 1,000 → driver completes ride → commission is deducted → balance reaches PKR 100 → new ride requests are blocked → driver recharges → eligibility is restored.
+
+## G. Admin test
+
+Admin approves drivers, configures separate fares, freezes accounts, manages wallet and reviews transactions.
+
+## H. Map test
+
+Actual road route displays correctly and live driver/passenger markers update independently.
+
+## I. Security test
+
+Unauthorized users cannot manipulate bookings, driver balances, commission records or admin operations.
+
+## J. Mobile test
+
+Passenger and driver workflows work on mobile, including maps, forms, theme switching and Android safe areas.
+
+**Never claim a test passed unless it was actually executed.**
+
+---
+
+# PART 21 — FINAL IMPLEMENTATION INSTRUCTIONS
+
+I want you to implement these changes in the existing Google AI Studio application.
+
+Do not merely produce a report or development plan.
+
+Follow this process:
+
+### Step 1 — Inspect
+
+Inspect the existing application structure, components, theme architecture, fare engine, admin settings, database schema and relevant security rules.
+
+Identify existing working functionality and existing problems.
+
+### Step 2 — Identify conflicts
+
+Before implementing, identify:
+
+- Duplicate fare calculations.
+- Shared and private fare logic conflicts.
+- Booking category versus ride type confusion.
+- Hardcoded theme colors.
+- Components that do not respect the selected theme.
+- Database fields that need safe extensions.
+- Existing features that can be reused.
+
+### Step 3 — Implement
+
+Implement the changes directly in the existing project.
+
+Do not stop after generating a plan.
+
+Do not create duplicate components or pricing systems when existing ones can be corrected.
+
+### Step 4 — Verify
+
+Run the available build, type checks and tests.
+
+Test the critical booking and fare workflows.
+
+Report any functionality that could not be tested because external Firebase credentials, backend deployment or device access is required.
+
+### Step 5 — Report
+
+After implementation, provide:
+
+1. Files changed.
+2. Problems identified.
+3. Fixes implemented.
+4. Shared Seat pricing formula.
+5. Private Ride pricing formula.
+6. Admin pricing settings added or updated.
+7. Dark theme corrections.
+8. Security changes.
+9. Tests actually executed and their results.
+10. Remaining manual steps or deployment requirements.
+
+Do not report incomplete work as completed.
+
+**My goal is a fully functional, reliable and scalable CARwaan transportation platform that can launch in Nowshera and expand to other areas.**
+
+Build CARwaan as a complete transportation platform, not just a basic ride-booking website.

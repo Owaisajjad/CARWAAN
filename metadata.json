@@ -1,0 +1,6 @@
+{
+  "name": "CARwaan",
+  "description": "Local multi-vehicle ride-booking and dispatch platform for Nowshera, Pakistan (bikes, cars, and rickshaws) with strict seating compatibility, admin-approved fares, live GPS tracking, private chat, ratings/reports, and Urdu/English AI booking assistance.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

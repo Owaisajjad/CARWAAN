@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>CARwaan — Local Ride Booking & Dispatch for Nowshera</title>
+    <meta name="description" content="Local multi-vehicle ride-booking platform for Nowshera, Pakistan connecting passengers with bikes, cars, and rickshaws — featuring seating compatibility, admin-approved fares, live GPS tracking, private chat, and Urdu/English AI booking assistance." />
+    <meta property="og:title" content="CARwaan — Local Ride Booking & Dispatch for Nowshera" />
+    <meta property="og:description" content="Book safe, seating-compatible rides across Nowshera — bikes, cars, and rickshaws." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#0E4D3A" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="CARwaan" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <script>
+      (function () {
+        try {
+          if (localStorage.getItem('carwaan_theme') === 'black') {
+            document.documentElement.classList.add('dark');
+            var m = document.querySelector('meta[name="theme-color"]');
+            if (m) m.setAttribute('content', '#090B0A');
+          }
+          var l = localStorage.getItem('carwaan_lang');
+          if (l === 'ur') {
+            document.documentElement.dir = 'rtl';
+            document.documentElement.lang = 'ur';
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Naskh+Arabic:wght@400;600;700&family=Noto+Nastaliq+Urdu:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  </head>
+  <body class="bg-[#F6F8F6] text-[#14201B] antialiased">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

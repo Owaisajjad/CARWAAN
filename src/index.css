@@ -1,0 +1,344 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-urdu: "Noto Nastaliq Urdu", "Plus Jakarta Sans", serif;
+  --font-pashto: "Noto Naskh Arabic", "Noto Nastaliq Urdu", "Plus Jakarta Sans", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-carwaan-emerald: #0E4D3A;
+  --color-carwaan-emerald-hover: #0B3E2F;
+  --color-carwaan-emerald-soft: #E7F0EC;
+  --color-carwaan-amber: #C26E08;
+  --color-carwaan-amber-soft: #FDF3E3;
+  --color-carwaan-canvas: #F6F8F6;
+  --color-carwaan-surface: #FFFFFF;
+  --color-carwaan-ink: #14201B;
+  --color-carwaan-muted: #52635B;
+  --color-carwaan-line: #DCE3DF;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-carwaan-canvas);
+    color: var(--color-carwaan-ink);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html[dir="rtl"] body {
+    font-family: var(--font-urdu);
+    line-height: 1.9;
+  }
+
+  html[dir="rtl"] input,
+  html[dir="rtl"] textarea,
+  html[dir="rtl"] select {
+    line-height: 1.65;
+  }
+
+  .font-pashto {
+    font-family: var(--font-pashto);
+    line-height: 1.85;
+  }
+
+  .font-urdu-text {
+    font-family: var(--font-urdu);
+    line-height: 2;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* ===========================
+   Black Theme (Obsidian Dark)
+   =========================== */
+html.dark {
+  color-scheme: dark;
+  background-color: #090B0A;
+  color: #F2F6F4;
+}
+
+html.dark body {
+  background-color: #090B0A;
+  color: #F2F6F4;
+}
+
+/* Surfaces */
+html.dark .bg-\[\#F6F8F6\],
+html.dark .bg-\[\#F6F8F6\]\/60,
+html.dark .bg-\[\#F6F8F6\]\/80,
+html.dark .bg-\[\#E7ECE9\],
+html.dark .bg-\[\#DCE3DF\] {
+  background-color: #161A18 !important;
+}
+
+html.dark .bg-white {
+  background-color: #101311 !important;
+}
+
+html.dark .bg-white\/95,
+html.dark .bg-white\/90,
+html.dark .bg-white\/85,
+html.dark .bg-white\/80,
+html.dark .bg-white\/70 {
+  background-color: rgba(13, 16, 14, 0.94) !important;
+}
+
+html.dark .bg-\[\#E7F0EC\],
+html.dark .bg-\[\#E7F0EC\]\/80,
+html.dark .bg-\[\#E7F0EC\]\/75,
+html.dark .bg-\[\#E7F0EC\]\/70,
+html.dark .bg-\[\#E7F0EC\]\/60,
+html.dark .bg-\[\#D5E4DD\] {
+  background-color: #112A22 !important;
+}
+
+html.dark .bg-\[\#FDF3E3\],
+html.dark .bg-\[\#FDF3E3\]\/75,
+html.dark .bg-\[\#FDF3E3\]\/70,
+html.dark .bg-\[\#FDF3E3\]\/60,
+html.dark .bg-\[\#FFF9EE\],
+html.dark .bg-\[\#FAE7C7\] {
+  background-color: #2B2010 !important;
+}
+
+html.dark .bg-\[\#FEF2F2\],
+html.dark .bg-\[\#FEF2F2\]\/60,
+html.dark .bg-\[\#FEE2E2\] {
+  background-color: #2C1414 !important;
+}
+
+html.dark .bg-\[\#0E4D3A\] {
+  background-color: #107355 !important;
+}
+
+html.dark .bg-\[\#0E4D3A\]:hover,
+html.dark .hover\:bg-\[\#0B3E2F\]:hover {
+  background-color: #0D5F46 !important;
+}
+
+html.dark .bg-\[\#9A5806\] {
+  background-color: #B4690D !important;
+}
+
+html.dark .bg-\[\#9A5806\]:hover,
+html.dark .hover\:bg-\[\#7C4A03\]:hover {
+  background-color: #9A5806 !important;
+}
+
+html.dark .bg-\[\#C26E08\] {
+  background-color: #C26E08 !important;
+}
+
+html.dark .hover\:bg-\[\#E7F0EC\]:hover {
+  background-color: #16362C !important;
+}
+
+html.dark .hover\:bg-\[\#FDF3E3\]:hover {
+  background-color: #362814 !important;
+}
+
+html.dark .hover\:bg-\[\#F6F8F6\]:hover,
+html.dark .hover\:bg-\[\#F6F8F6\]\/60:hover {
+  background-color: #1D221F !important;
+}
+
+html.dark .hover\:bg-white:hover,
+html.dark .focus\:bg-white:focus {
+  background-color: #141816 !important;
+}
+
+/* Text */
+html.dark .text-\[\#14201B\] {
+  color: #F2F6F4 !important;
+}
+
+html.dark .text-\[\#52635B\] {
+  color: #A2B0A9 !important;
+}
+
+html.dark .text-\[\#0E4D3A\],
+html.dark .hover\:text-\[\#0E4D3A\]:hover {
+  color: #34D399 !important;
+}
+
+html.dark .text-\[\#C26E08\] {
+  color: #F5A63B !important;
+}
+
+html.dark .text-\[\#9A5806\] {
+  color: #F6BD68 !important;
+}
+
+html.dark .text-\[\#7C4A03\] {
+  color: #F8D08B !important;
+}
+
+html.dark .text-\[\#1D4ED8\] {
+  color: #93C5FD !important;
+}
+
+html.dark .text-\[\#991B1B\] {
+  color: #FCA5A5 !important;
+}
+
+html.dark .hover\:text-\[\#14201B\]:hover {
+  color: #FFFFFF !important;
+}
+
+html.dark .bg-\[\#0E4D3A\].text-white,
+html.dark .bg-\[\#0E4D3A\] .text-white,
+html.dark .bg-\[\#9A5806\].text-white,
+html.dark .bg-\[\#9A5806\] .text-white,
+html.dark .bg-\[\#C26E08\].text-white,
+html.dark .bg-\[\#C26E08\] .text-white {
+  color: #FFFFFF !important;
+}
+
+/* Borders & Dividers */
+html.dark .border-\[\#DCE3DF\] {
+  border-color: #272D2A !important;
+}
+
+html.dark .border-\[\#B8D2C6\],
+html.dark .border-\[\#BBD3C8\],
+html.dark .border-\[\#BBD3C8\]\/70,
+html.dark .border-\[\#B8D8C9\] {
+  border-color: #245A47 !important;
+}
+
+html.dark .border-\[\#F3D3A1\],
+html.dark .border-\[\#F3D39B\],
+html.dark .border-\[\#D49A45\] {
+  border-color: #6B4D1C !important;
+}
+
+html.dark .border-\[\#FECACA\],
+html.dark .border-\[\#991B1B\] {
+  border-color: #7F2D2D !important;
+}
+
+html.dark .border-\[\#0E4D3A\],
+html.dark .border-\[\#0E4D3A\]\/60,
+html.dark .focus\:border-\[\#0E4D3A\]:focus {
+  border-color: #10B981 !important;
+}
+
+html.dark .hover\:border-\[\#C26E08\]:hover {
+  border-color: #F5A63B !important;
+}
+
+html.dark .hover\:border-\[\#0E4D3A\]\/60:hover {
+  border-color: #34D399 !important;
+}
+
+html.dark .divide-\[\#DCE3DF\] > :not([hidden]) ~ :not([hidden]) {
+  border-color: #272D2A !important;
+}
+
+html.dark input,
+html.dark textarea,
+html.dark select {
+  color: #F2F6F4;
+  color-scheme: dark;
+}
+
+html.dark select option,
+html.dark select optgroup {
+  background-color: #101311;
+  color: #F2F6F4;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #74837B;
+}
+
+html.dark input:disabled,
+html.dark button:disabled,
+html.dark select:disabled,
+html.dark textarea:disabled {
+  opacity: 0.52;
+}
+
+html.dark[dir="rtl"] body {
+  color: #F2F6F4;
+}
+
+/* Leaflet styling */
+.leaflet-container {
+  font-family: var(--font-sans);
+  background-color: #E7ECE9;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+}
+
+html.dark .leaflet-container {
+  background-color: #111412;
+}
+
+html.dark .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.86) contrast(0.92) saturate(0.85);
+}
+
+html.dark .leaflet-control-zoom a {
+  background-color: #141816 !important;
+  color: #F2F6F4 !important;
+  border-color: #272D2A !important;
+}
+
+html.dark .leaflet-control-zoom a:hover {
+  background-color: #1F2622 !important;
+}
+
+html.dark .leaflet-control-attribution {
+  background-color: rgba(16, 19, 17, 0.85) !important;
+  color: #A2B0A9 !important;
+}
+
+html.dark .leaflet-control-attribution a {
+  color: #34D399 !important;
+}
+
+html.dark .leaflet-popup-content-wrapper,
+html.dark .leaflet-popup-tip {
+  background-color: #141816 !important;
+  color: #F2F6F4 !important;
+}
+
+.leaflet-container img,
+.leaflet-container .leaflet-tile {
+  max-width: none !important;
+  max-height: none !important;
+}
+
+.carwaan-picking .leaflet-container {
+  cursor: crosshair !important;
+}
+
+/* Safe-area helpers for notched mobile / installed PWA */
+.pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+.px-safe {
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
