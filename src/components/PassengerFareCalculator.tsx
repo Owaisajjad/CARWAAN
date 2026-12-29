@@ -54,7 +54,10 @@ export const PassengerFareCalculator: React.FC<Props> = ({
     [pickupId],
   );
   const dest = useMemo(
-    () => CARWAAN_LOCALITIES.find((l) => l.id === destId) ?? CARWAAN_LOCALITIES[11],
+    () =>
+      CARWAAN_LOCALITIES.find((l) => l.id === destId) ??
+      CARWAAN_LOCALITIES.find((l) => l.id === 'loc-nowshera-cantt') ??
+      CARWAAN_LOCALITIES[0],
     [destId],
   );
 
@@ -111,7 +114,7 @@ export const PassengerFareCalculator: React.FC<Props> = ({
     zone,
     label: isUrdu ? LOCALITY_ZONES[zone].ur : LOCALITY_ZONES[zone].en,
     items: CARWAAN_LOCALITIES.filter((l) => l.zone === zone),
-  }));
+  })).filter((g) => g.items.length > 0);
 
   const atMaxCapacity = passengerCount >= maxCapacity;
 

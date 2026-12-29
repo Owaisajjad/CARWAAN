@@ -91,6 +91,42 @@
       },
       "required": ["routeName", "pickupArea", "destinationArea", "pickupLat", "pickupLng", "destLat", "destLng", "distanceKm", "isActive", "createdAt", "updatedAt"]
     },
+    "Locality": {
+      "title": "Locality",
+      "description": "Admin-managed verified service locality with optional alternative spellings and map coordinates.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "nameUr": { "type": "string", "maxLength": 160 },
+        "altNames": { "type": "array", "items": { "type": "string" } },
+        "romanUrduNames": { "type": "array", "items": { "type": "string" } },
+        "locationType": {
+          "type": "string",
+          "enum": [
+            "city", "town", "suburb", "neighbourhood", "housing_society",
+            "colony", "village", "station", "chowk", "road", "market",
+            "education", "hospital", "mosque", "shop", "landmark", "other"
+          ]
+        },
+        "address": { "type": "string", "maxLength": 200 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "city": { "type": "string", "maxLength": 100 },
+        "tehsil": { "type": "string", "maxLength": 100 },
+        "district": { "type": "string", "maxLength": 100 },
+        "zone": { "type": "string", "enum": ["A", "B", "C", "D", "E", "custom"] },
+        "isActive": { "type": "boolean" },
+        "isApprox": { "type": "boolean" },
+        "verificationStatus": { "type": "string", "enum": ["needs_admin_verification", "imported_unverified", "verified_osm", "verified_google_ref", "rejected"] },
+        "verificationSource": { "type": "string", "maxLength": 240 },
+        "lastVerifiedDate": { "type": "string", "maxLength": 32 },
+        "auditNote": { "type": "string", "maxLength": 400 },
+        "createdByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "nameUr", "altNames", "lat", "lng", "city", "tehsil", "district", "zone", "isActive", "isApprox", "createdByUid", "createdAt", "updatedAt"]
+    },
     "FareRule": {
       "title": "FareRule",
       "description": "Admin-controlled fare rule used to calculate suggested (non-final) fares.",
@@ -430,7 +466,7 @@
         "actorName": { "type": "string", "maxLength": 120 },
         "actorRole": { "type": "string", "enum": ["admin", "dispatcher", "system"] },
         "action": { "type": "string", "maxLength": 80 },
-        "targetType": { "type": "string", "enum": ["booking", "driver", "fare_rule", "settlement", "wallet", "dispatcher", "settings", "user", "group_ride"] },
+        "targetType": { "type": "string", "enum": ["booking", "driver", "fare_rule", "settlement", "wallet", "dispatcher", "settings", "user", "group_ride", "locality"] },
         "targetId": { "type": "string", "maxLength": 128 },
         "previousValue": { "type": "string", "maxLength": 600 },
         "newValue": { "type": "string", "maxLength": 600 },
@@ -522,6 +558,57 @@
         "status", "estimatedVehicleFare", "members", "memberUids", "bookingId",
         "createdAt", "updatedAt"
       ]
+    },
+    "LocalPlace": {
+      "title": "LocalPlace",
+      "description": "Structured researched and verified local geography record for Nowshera (supports parent-child hierarchies, Urdu/Roman Urdu aliases, Plus Codes, safe HTTPS Maps references, and strict verification gating).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "aliases": { "type": "array", "items": { "type": "string" } },
+        "urduName": { "type": "string", "maxLength": 160 },
+        "romanNames": { "type": "array", "items": { "type": "string" } },
+        "category": {
+          "type": "string",
+          "enum": [
+            "housing_society", "colony", "neighbourhood", "phase", "block",
+            "road", "street", "chowk", "market", "mosque", "park", "school",
+            "university", "hospital", "clinic", "landmark", "pickup_point",
+            "dropoff_point", "village", "town", "city", "other"
+          ]
+        },
+        "city": { "type": "string", "maxLength": 100 },
+        "locality": { "type": "string", "maxLength": 140 },
+        "parentLocationId": { "type": "string", "maxLength": 128 },
+        "phase": { "type": "string", "maxLength": 64 },
+        "block": { "type": "string", "maxLength": 64 },
+        "street": { "type": "string", "maxLength": 120 },
+        "latitude": { "type": ["number", "null"] },
+        "longitude": { "type": ["number", "null"] },
+        "geometryType": { "type": "string", "enum": ["point", "polygon_ref", "unknown"] },
+        "plusCode": { "type": "string", "maxLength": 32 },
+        "googleMapsUrl": { "type": "string", "maxLength": 400 },
+        "source": { "type": "string", "maxLength": 300 },
+        "verificationStatus": { "type": "string", "enum": ["VERIFIED", "RESEARCHED", "NEEDS_REVIEW", "UNVERIFIED"] },
+        "confidenceLevel": { "type": "string", "enum": ["HIGH", "MEDIUM", "LOW"] },
+        "notes": { "type": "string", "maxLength": 600 },
+        "isActive": { "type": "boolean" },
+        "verifiedByUid": { "type": "string", "maxLength": 128 },
+        "verifiedByName": { "type": "string", "maxLength": 120 },
+        "verifiedAt": { "type": "string", "maxLength": 64 },
+        "createdByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "name", "aliases", "urduName", "romanNames", "category",
+        "city", "locality", "parentLocationId", "phase", "block", "street",
+        "latitude", "longitude", "geometryType", "plusCode", "googleMapsUrl",
+        "source", "verificationStatus", "confidenceLevel", "notes", "isActive",
+        "verifiedByUid", "verifiedByName", "verifiedAt", "createdByUid",
+        "createdAt", "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -608,6 +695,14 @@
     "/groupRides/{groupId}": {
       "schema": { "$ref": "#/entities/GroupRide" },
       "description": "Group ride creation, invitations, membership, and reserved-vehicle booking linkage."
+    },
+    "/localities/{localityId}": {
+      "schema": { "$ref": "#/entities/Locality" },
+      "description": "Admin-managed verified localities and alternative spellings for search and map labels."
+    },
+    "/localPlaces/{placeId}": {
+      "schema": { "$ref": "#/entities/LocalPlace" },
+      "description": "Central researched and verified local geography database for Nowshera (search, map selection, and admin verification)."
     }
   }
 }

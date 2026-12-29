@@ -14,8 +14,8 @@ import nowsheraCorridorImg from '../assets/images/nowshera_corridor_photo_179792
 // Bootstrapped admin email for initial pilot operations
 export const ADMIN_EMAIL = 'owaisnokhar@gmail.com';
 
-// Real Nowshera, Khyber Pakhtunkhwa coordinates
-export const NOWSHERA_CENTER = { lat: 33.9918, lng: 71.9885 };
+// Real Nowshera, Khyber Pakhtunkhwa coordinates (centred between Nowshera City, Cantt & N-5)
+export const NOWSHERA_CENTER = { lat: 34.0045, lng: 71.9885 };
 
 export function calculateDistanceKm(
   lat1: number,
@@ -46,12 +46,12 @@ export function calculateDistanceKm(
 }
 
 export const PILOT_LANDMARKS = [
-  { id: 'asc-gate-1', name: 'ASC Housing Society (Main Gate)', nameUr: 'اے ایس سی ہاؤسنگ سوسائٹی (مین گیٹ)', lat: 33.9734, lng: 71.9831 },
-  { id: 'asc-sector-b', name: 'ASC Colony Sector B', nameUr: 'اے ایس سی کالونی سیکٹر بی', lat: 33.9762, lng: 71.9854 },
-  { id: 'nowshera-cantt', name: 'Nowshera Cantt Station Road', nameUr: 'نوشہرہ کینٹ اسٹیشن روڈ', lat: 33.9945, lng: 71.9882 },
-  { id: 'shobra-chowk', name: 'Shobra Chowk (G.T. Road)', nameUr: 'شوبرا چوک (جی ٹی روڈ)', lat: 34.0085, lng: 71.9912 },
-  { id: 'shobra-hotel', name: 'Shobra Hotel / Bazaar', nameUr: 'شوبرا ہوٹل / بازار', lat: 34.0096, lng: 71.9935 },
-  { id: 'nowshera-bus', name: 'Nowshera Bus Terminal', nameUr: 'نوشہرہ بس ٹرمینل', lat: 34.0068, lng: 71.9968 },
+  { id: 'asc-housing-society', name: 'ASC Housing Society', nameUr: 'اے ایس سی ہاؤسنگ سوسائٹی', lat: 33.98762, lng: 72.00109 },
+  { id: 'asc-colony', name: 'ASC Colony (Manki Sharif Rd)', nameUr: 'اے ایس سی کالونی (مانکی شریف روڈ)', lat: 33.97533, lng: 71.98299 },
+  { id: 'nowshera-cantt', name: 'Nowshera Cantt', nameUr: 'نوشہرہ کینٹ', lat: 34.00217, lng: 72.00248 },
+  { id: 'shobra-chowk', name: 'Shobra Chowk (G.T. Road)', nameUr: 'شوبرا چوک (جی ٹی روڈ)', lat: 34.00542, lng: 71.98684 },
+  { id: 'nowshera-junction', name: 'Nowshera Junction Railway Station', nameUr: 'نوشہرہ جنکشن ریلوے اسٹیشن', lat: 34.00023, lng: 72.00546 },
+  { id: 'nowshera-bus', name: 'Nowshera Bus Terminal', nameUr: 'نوشہرہ بس ٹرمینل', lat: 34.00481, lng: 71.98604 },
 ];
 
 export const DEFAULT_PILOT_ROUTE: Omit<RouteRecord, 'createdAt' | 'updatedAt'> = {
@@ -59,11 +59,11 @@ export const DEFAULT_PILOT_ROUTE: Omit<RouteRecord, 'createdAt' | 'updatedAt'> =
   routeName: 'ASC Housing Society → Shobra Chowk',
   pickupArea: 'ASC Housing Society, Nowshera',
   destinationArea: 'Shobra Chowk, Nowshera',
-  pickupLat: 33.9734,
-  pickupLng: 71.9831,
-  destLat: 34.0085,
-  destLng: 71.9912,
-  distanceKm: 4.1,
+  pickupLat: 33.98762,
+  pickupLng: 72.00109,
+  destLat: 34.00542,
+  destLng: 71.98684,
+  distanceKm: 3.1,
   isActive: true,
 };
 

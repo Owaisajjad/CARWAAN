@@ -363,7 +363,8 @@ export type AuditTargetType =
   | 'settlement'
   | 'wallet'
   | 'dispatcher'
-  | 'settings';
+  | 'settings'
+  | 'locality';
 
 export interface AuditLogRecord {
   id: string;
@@ -461,6 +462,54 @@ export interface GroupRideRecord {
   members: GroupRideMember[];
   memberUids: string[];
   bookingId?: string;
+  vehicleType?: VehicleType;
+  rideMode?: 'shared_group' | 'private_vehicle';
+  estimatedDurationMin?: number;
+  cancellationReason?: string;
+  cancelledByUid?: string;
+  cancelledAt?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface CustomLocalityRecord {
+  id: string;
+  name: string;
+  nameUr: string;
+  altNames: string[];
+  romanUrduNames?: string[];
+  locationType?:
+    | 'city'
+    | 'town'
+    | 'suburb'
+    | 'neighbourhood'
+    | 'housing_society'
+    | 'colony'
+    | 'village'
+    | 'station'
+    | 'chowk'
+    | 'road'
+    | 'market'
+    | 'education'
+    | 'hospital'
+    | 'mosque'
+    | 'shop'
+    | 'landmark'
+    | 'other';
+  address?: string;
+  lat: number;
+  lng: number;
+  city: string;
+  tehsil: string;
+  district: string;
+  zone: 'A' | 'B' | 'C' | 'D' | 'E' | 'custom';
+  isActive: boolean;
+  isApprox: boolean;
+  verificationStatus?: 'needs_admin_verification' | 'imported_unverified' | 'verified_osm' | 'verified_google_ref' | 'rejected';
+  verificationSource?: string;
+  lastVerifiedDate?: string;
+  auditNote?: string;
+  createdByUid: string;
   createdAt?: unknown;
   updatedAt?: unknown;
 }

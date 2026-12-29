@@ -69,6 +69,27 @@ export default defineConfig(() => {
                 cacheableResponse: { statuses: [0, 200] },
               },
             },
+            // OpenFreeMap styles & TileJSON pointer: always check network first so weekly OSM builds roll out automatically
+            {
+              urlPattern: /^https:\/\/tiles\.openfreemap\.org\/(styles\/|planet$)/i,
+              handler: 'NetworkFirst',
+              options: {
+                cacheName: 'openfreemap-meta-cache',
+                networkTimeoutSeconds: 4,
+                expiration: { maxEntries: 12, maxAgeSeconds: 60 * 60 },
+                cacheableResponse: { statuses: [0, 200] },
+              },
+            },
+            // Immutable versioned OpenFreeMap vector tiles: cache efficiently for mobile with 7-day rolling cap
+            {
+              urlPattern: /^https:\/\/tiles\.openfreemap\.org\/planet\/\d+.*\.pbf$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'openfreemap-tiles-v1',
+                expiration: { maxEntries: 250, maxAgeSeconds: 60 * 60 * 24 * 7 },
+                cacheableResponse: { statuses: [0, 200] },
+              },
+            },
           ],
         },
         devOptions: {

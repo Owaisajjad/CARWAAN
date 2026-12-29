@@ -75,6 +75,7 @@ import { BookingStatusText } from './StatusText';
 import { RideChatModal } from './RideChatModal';
 import { RideMap } from './RideMap';
 import { AdminWalletsPanel } from './AdminWalletsPanel';
+import { AdminLocalitiesPanel } from './AdminLocalitiesPanel';
 import {
   buildSampleFareChart,
   calculateBookingCollection,
@@ -2486,6 +2487,13 @@ export const AdminDashboard: React.FC<Props> = ({
                 </table>
               )}
             </div>
+            <AdminLocalitiesPanel
+              uid={uid}
+              language={language}
+              isFullAdmin={isFullAdmin}
+              actor={actor}
+              auditLogs={auditLogs}
+            />
           </div>
         )}
 

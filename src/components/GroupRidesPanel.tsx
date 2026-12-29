@@ -1,42 +1,37 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import QRCode from 'qrcode';
 import {
-  Check,
-  Copy,
-  Link2,
-  Lock,
+  ArrowRight,
+  CalendarClock,
+  Car,
   Plus,
-  QrCode,
   Search,
-  Send,
-  Trash2,
-  Unlock,
   Users,
 } from 'lucide-react';
-import { CARWAAN_LOCALITIES, LOCALITY_ZONES } from '../lib/localities';
 import {
-  buildFareBreakdownSnapshot,
-  calculateBookingFareSummary,
-  resolveFareConfig,
-} from '../lib/fareEngine';
-import {
-  confirmGroupRideBooking,
-  createGroupRide,
   findGroupRideByCode,
   joinGroupRide,
-  removeGroupRideMember,
-  setGroupRideStatus,
   subscribeUserGroupRides,
 } from '../lib/firestoreService';
-import { fetchRoadDistance } from '../lib/roadDistance';
-import { buildGroupInviteUrl, buildWhatsAppShareUrl } from '../lib/validation';
+import {
+  decodeGroupMeta,
+  estimatePerPersonShare,
+  extractGroupCodeFromInput,
+  formatGroupSchedule,
+  getGroupSeatStats,
+  getGroupStatusMeta,
+  getGroupVehicleOption,
+  maskPhoneNumber,
+} from '../lib/groupRideMeta';
 import { formatUserFriendlyError } from '../lib/firebase';
+import { GroupRideCreateWizard } from './GroupRideCreateWizard';
+import { GroupRideDetailsView } from './GroupRideDetailsView';
+import type { CoverageLocality } from '../lib/localities';
 import type {
+  BookingRecord,
   GroupRideRecord,
   Language,
   PlatformSettings,
   RouteRecord,
-  SeatingGroup,
 } from '../lib/types';
 
 interface Props {
@@ -46,13 +41,13 @@ interface Props {
   language: Language;
   routes: RouteRecord[];
   platformSettings: PlatformSettings;
+  bookings?: BookingRecord[];
+  extraLocalities?: CoverageLocality[];
   isFrozen?: boolean;
   initialGroupCode?: string | null;
   onClearInitialGroupCode?: () => void;
   onBookingCreated: (msg: string) => void;
 }
-
-const ZONES = ['A', 'B', 'C', 'D', 'E'] as const;
 
 export const GroupRidesPanel: React.FC<Props> = ({
   uid,
@@ -61,27 +56,22 @@ export const GroupRidesPanel: React.FC<Props> = ({
   language,
   routes,
   platformSettings,
+  bookings = [],
+  extraLocalities = [],
   isFrozen = false,
   initialGroupCode,
   onClearInitialGroupCode,
   onBookingCreated,
 }) => {
   const isUrdu = language === 'ur';
-  const fareConfig = useMemo(() => resolveFareConfig(platformSettings), [platformSettings]);
-  const maxCap = Math.min(8, Math.max(2, fareConfig.maxPassengerCapacity));
 
   const [groups, setGroups] = useState<GroupRideRecord[]>([]);
-  const [showCreate, setShowCreate] = useState(false);
-  const [pickupId, setPickupId] = useState('loc-hakim-abad');
-  const [destId, setDestId] = useState('loc-nowshera-cantt');
-  const [scheduledTime, setScheduledTime] = useState('');
-  const [seatingGroup, setSeatingGroup] = useState<SeatingGroup>('family');
-  const [maxSeats, setMaxSeats] = useState<number>(4);
-  const [organizerSeats, setOrganizerSeats] = useState<number>(1);
-  const [notes, setNotes] = useState('');
-  const [creating, setCreating] = useState(false);
+  const [viewMode, setViewMode] = useState<'list' | 'create' | 'details'>('list');
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
+  const [fallbackCreatedGroup, setFallbackCreatedGroup] = useState<GroupRideRecord | null>(null);
 
-  const [lookupCode, setLookupCode] = useState(initialGroupCode || '');
+  // Join by invite link or code
+  const [lookupInput, setLookupInput] = useState(initialGroupCode || '');
   const [invitePreview, setInvitePreview] = useState<GroupRideRecord | null>(null);
   const [lookupLoading, setLookupLoading] = useState(false);
   const [joinName, setJoinName] = useState(userName);
@@ -89,10 +79,6 @@ export const GroupRidesPanel: React.FC<Props> = ({
   const [joinSeats, setJoinSeats] = useState(1);
   const [joining, setJoining] = useState(false);
 
-  const [qrGroup, setQrGroup] = useState<GroupRideRecord | null>(null);
-  const [qrDataUrl, setQrDataUrl] = useState('');
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
@@ -108,36 +94,52 @@ export const GroupRidesPanel: React.FC<Props> = ({
 
   useEffect(() => {
     if (!initialGroupCode) return;
-    setLookupCode(initialGroupCode);
+    setLookupInput(initialGroupCode);
+    setViewMode('list');
     void handleLookup(initialGroupCode);
     onClearInitialGroupCode?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialGroupCode]);
 
-  useEffect(() => {
-    if (!qrGroup) {
-      setQrDataUrl('');
+  const bookingsById = useMemo(() => {
+    const map = new Map<string, BookingRecord>();
+    for (const b of bookings) {
+      map.set(b.id, b);
+    }
+    return map;
+  }, [bookings]);
+
+  const activeGroup = useMemo(() => {
+    if (!selectedGroupId) return null;
+    const fromLive = groups.find((g) => g.id === selectedGroupId);
+    if (fromLive) return fromLive;
+    if (fallbackCreatedGroup && fallbackCreatedGroup.id === selectedGroupId) {
+      return fallbackCreatedGroup;
+    }
+    return null;
+  }, [groups, selectedGroupId, fallbackCreatedGroup]);
+
+  const handleFlash = (kind: 'error' | 'success', msg: string) => {
+    if (kind === 'error') {
+      setErrorMsg(msg);
+      setSuccessMsg('');
+    } else {
+      setSuccessMsg(msg);
+      setErrorMsg('');
+    }
+  };
+
+  const handleLookup = async (rawOverride?: string) => {
+    const raw = (rawOverride ?? lookupInput).trim();
+    const code = extractGroupCodeFromInput(raw);
+    if (!code) {
+      setErrorMsg(
+        isUrdu
+          ? 'براہِ کرم درست دعوت نامہ لنک یا کوڈ درج کریں۔'
+          : 'Enter a valid group invite link or code.',
+      );
       return;
     }
-    const url = buildGroupInviteUrl(qrGroup.groupCode);
-    QRCode.toDataURL(url, {
-      width: 280,
-      margin: 2,
-      color: { dark: '#0E4D3A', light: '#FFFFFF' },
-    })
-      .then(setQrDataUrl)
-      .catch(() => setQrDataUrl(''));
-  }, [qrGroup]);
-
-  const localityOptions = ZONES.map((zone) => ({
-    zone,
-    label: isUrdu ? LOCALITY_ZONES[zone].ur : LOCALITY_ZONES[zone].en,
-    items: CARWAAN_LOCALITIES.filter((l) => l.zone === zone),
-  }));
-
-  const handleLookup = async (codeOverride?: string) => {
-    const code = (codeOverride ?? lookupCode).trim().toUpperCase();
-    if (!code) return;
     setErrorMsg('');
     setSuccessMsg('');
     setLookupLoading(true);
@@ -147,11 +149,13 @@ export const GroupRidesPanel: React.FC<Props> = ({
         setInvitePreview(null);
         setErrorMsg(
           isUrdu
-            ? `گروپ کوڈ "${code}" نہیں ملا۔`
+            ? `کوڈ "${code}" کے ساتھ کوئی گروپ سواری نہیں ملی۔`
             : `No group ride found with code "${code}".`,
         );
       } else {
         setInvitePreview(found);
+        const seats = getGroupSeatStats(found);
+        setJoinSeats(seats.remainingSeats > 0 ? 1 : 0);
       }
     } catch (err) {
       setErrorMsg(formatUserFriendlyError(err, isUrdu));
@@ -160,78 +164,25 @@ export const GroupRidesPanel: React.FC<Props> = ({
     }
   };
 
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isFrozen) {
-      setErrorMsg(isUrdu ? 'آپ کا اکاؤنٹ عارضی طور پر منجمد ہے۔' : 'Your account is frozen from creating new group rides.');
-      return;
-    }
-    const pickup = CARWAAN_LOCALITIES.find((l) => l.id === pickupId);
-    const dest = CARWAAN_LOCALITIES.find((l) => l.id === destId);
-    const activeRoute = routes.find((r) => r.isActive) ?? routes[0];
-    if (!pickup || !dest || pickup.id === dest.id) {
-      setErrorMsg(isUrdu ? 'مختلف پک اپ اور منزل منتخب کریں۔' : 'Choose two different localities.');
-      return;
-    }
-    if (!activeRoute) {
-      setErrorMsg(isUrdu ? 'ابھی کوئی روٹ فعال نہیں ہے۔' : 'No active route is configured yet.');
-      return;
-    }
-    setCreating(true);
-    setErrorMsg('');
-    setSuccessMsg('');
-    try {
-      const road = await fetchRoadDistance(pickup.lat, pickup.lng, dest.lat, dest.lng);
-      const summary = calculateBookingFareSummary(
-        road.distanceKm,
-        'family',
-        maxSeats,
-        fareConfig,
-        road.durationMin,
-        'private',
-      );
-      const created = await createGroupRide({
-        organizerId: uid,
-        organizerName: userName,
-        organizerPhone: userPhone,
-        routeId: activeRoute.id,
-        pickupLocation: isUrdu ? pickup.nameUr : pickup.name,
-        destination: isUrdu ? dest.nameUr : dest.name,
-        pickupLat: pickup.lat,
-        pickupLng: pickup.lng,
-        destLat: dest.lat,
-        destLng: dest.lng,
-        distanceKm: road.distanceKm,
-        scheduledTime,
-        seatingGroup,
-        maxSeats: Math.min(maxCap, Math.max(2, maxSeats)),
-        organizerSeats: Math.min(maxSeats, Math.max(1, organizerSeats)),
-        notes,
-        estimatedVehicleFare: summary.suggestedFareToStore,
-      });
-      setShowCreate(false);
-      setNotes('');
-      setScheduledTime('');
-      setSuccessMsg(
-        isUrdu
-          ? `گروپ سواری بن گئی! کوڈ: ${created.groupCode}۔ لنک یا QR کوڈ دوستوں کو بھیجیں۔`
-          : `Group ride created! Code: ${created.groupCode}. Share the invite link or QR code below.`,
-      );
-    } catch (err) {
-      setErrorMsg(formatUserFriendlyError(err, isUrdu));
-    } finally {
-      setCreating(false);
-    }
-  };
-
   const handleJoin = async () => {
     if (!invitePreview) return;
     if (isFrozen) {
-      setErrorMsg(isUrdu ? 'آپ کا اکاؤنٹ منجمد ہے۔' : 'Your account is frozen from joining new rides.');
+      setErrorMsg(
+        isUrdu ? 'آپ کا اکاؤنٹ منجمد ہے۔' : 'Your account is temporarily frozen from joining rides.',
+      );
       return;
     }
     if (!joinName.trim() || joinPhone.trim().length < 6) {
-      setErrorMsg(isUrdu ? 'براہِ کرم اپنا نام اور درست فون نمبر درج کریں۔' : 'Enter your name and valid phone number.');
+      setErrorMsg(
+        isUrdu ? 'اپنا نام اور درست فون نمبر درج کریں۔' : 'Enter your name and a valid phone number.',
+      );
+      return;
+    }
+    const seats = getGroupSeatStats(invitePreview);
+    if (invitePreview.status !== 'open' || seats.remainingSeats === 0) {
+      setErrorMsg(
+        isUrdu ? 'یہ گروپ بند ہے یا تمام نشستیں مکمل ہیں۔' : 'This group is closed or already full.',
+      );
       return;
     }
     setJoining(true);
@@ -242,265 +193,253 @@ export const GroupRidesPanel: React.FC<Props> = ({
         uid,
         name: joinName,
         phone: joinPhone,
-        seats: joinSeats,
+        seats: Math.max(1, Math.min(seats.remainingSeats, joinSeats || 1)),
       });
-      setInvitePreview(updated);
+      setInvitePreview(null);
+      setLookupInput('');
+      setSelectedGroupId(updated.id);
+      setFallbackCreatedGroup(updated);
+      setViewMode('details');
       setSuccessMsg(
         isUrdu
           ? `آپ کامیابی سے گروپ ${updated.groupCode} میں شامل ہو گئے!`
           : `You joined group ride ${updated.groupCode}!`,
       );
     } catch (err) {
-      setErrorMsg(err instanceof Error && !err.message.startsWith('{') ? err.message : formatUserFriendlyError(err, isUrdu));
+      setErrorMsg(
+        err instanceof Error && !err.message.startsWith('{')
+          ? err.message
+          : formatUserFriendlyError(err, isUrdu),
+      );
     } finally {
       setJoining(false);
     }
   };
 
-  const handleCopyInvite = async (group: GroupRideRecord) => {
-    const url = buildGroupInviteUrl(group.groupCode);
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopiedId(group.id);
-      setTimeout(() => setCopiedId(null), 1800);
-    } catch {
-      setErrorMsg(isUrdu ? 'لنک کاپی نہیں ہو سکا۔' : 'Could not copy link.');
-    }
-  };
+  // Wizard Screen
+  if (viewMode === 'create') {
+    return (
+      <div className="max-w-3xl mx-auto">
+        <GroupRideCreateWizard
+          uid={uid}
+          userName={userName}
+          userPhone={userPhone}
+          language={language}
+          routes={routes}
+          platformSettings={platformSettings}
+          extraLocalities={extraLocalities}
+          isFrozen={isFrozen}
+          onCancel={() => {
+            setViewMode('list');
+            setErrorMsg('');
+          }}
+          onCreated={({ group }) => {
+            setFallbackCreatedGroup(group);
+            setSelectedGroupId(group.id);
+            setViewMode('details');
+            setSuccessMsg(
+              isUrdu
+                ? `گروپ ${group.groupCode} بن گیا! لنک یا QR کوڈ دوستوں کے ساتھ شیئر کریں۔`
+                : `Group ${group.groupCode} created! Share the invite link or QR code with friends.`,
+            );
+          }}
+        />
+      </div>
+    );
+  }
 
-  const handleConfirmBooking = async (group: GroupRideRecord) => {
-    setBusyId(group.id);
-    setErrorMsg('');
-    try {
-      const totalSeats = group.members.reduce((sum, m) => sum + Math.max(1, m.seats || 1), 0);
-      const summary = calculateBookingFareSummary(
-        group.distanceKm || 2,
-        'family',
-        totalSeats,
-        fareConfig,
-        null,
-        'private',
-      );
-      const res = await confirmGroupRideBooking({
-        group,
-        vehicleFare: summary.suggestedFareToStore,
-        pricingConfigVersion: summary.pricingConfigVersion,
-        fareBreakdownSnapshot: buildFareBreakdownSnapshot(summary),
-        autoPublish: platformSettings.autoApprovalEnabled !== false,
-        maxCapacity: maxCap,
-      });
-      onBookingCreated(
-        res.status === 'LOOKING_FOR_DRIVERS'
-          ? isUrdu
-            ? `گروپ ${group.groupCode} کی ایک پوری گاڑی بکنگ ڈرائیورز کے لیے شائع کر دی گئی (کل PKR ${summary.suggestedFareToStore})!`
-            : `Group ${group.groupCode} published as one reserved-vehicle booking (PKR ${summary.suggestedFareToStore} total)!`
-          : isUrdu
-            ? `گروپ ${group.groupCode} کی بکنگ جائزے کے لیے محفوظ کر لی گئی۔`
-            : `Group ${group.groupCode} booking saved for review.`,
-      );
-    } catch (err) {
-      setErrorMsg(formatUserFriendlyError(err, isUrdu));
-    } finally {
-      setBusyId(null);
-    }
-  };
+  // Details Screen
+  if (viewMode === 'details' && activeGroup) {
+    const linkedBooking = activeGroup.bookingId ? bookingsById.get(activeGroup.bookingId) ?? null : null;
+    return (
+      <div className="max-w-3xl mx-auto space-y-3">
+        {errorMsg && (
+          <div
+            role="alert"
+            className="rounded-xl bg-[#FEF2F2] dark:bg-[#2C1414] border border-[#FECACA] dark:border-[#7F2D2D] px-4 py-3 text-xs font-medium text-[#991B1B] dark:text-[#FCA5A5]"
+          >
+            {errorMsg}
+          </div>
+        )}
+        {successMsg && (
+          <div className="rounded-xl bg-[#E7F0EC] dark:bg-[#112A22] border border-[#BBD3C8] dark:border-[#245A47] px-4 py-3 text-xs font-medium text-[#0E4D3A] dark:text-[#6EE7B7]">
+            {successMsg}
+          </div>
+        )}
+        <GroupRideDetailsView
+          group={activeGroup}
+          uid={uid}
+          userName={userName}
+          language={language}
+          platformSettings={platformSettings}
+          linkedBooking={linkedBooking}
+          extraLocalities={extraLocalities}
+          isFrozen={isFrozen}
+          onBack={() => {
+            setViewMode('list');
+            setSelectedGroupId(null);
+            setErrorMsg('');
+          }}
+          onBookingCreated={onBookingCreated}
+          onFlash={handleFlash}
+        />
+      </div>
+    );
+  }
 
+  // Main Simplified Group Rides Page (3 clear sections only)
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-[#14201B] inline-flex items-center gap-2">
-            <Users className="w-6 h-6 text-[#0E4D3A]" />
-            <span>{isUrdu ? 'گروپ سواری اور دعوت نامے' : 'Group Rides & Invitations'}</span>
-          </h1>
-          <p className="text-xs text-[#52635B] mt-0.5">
-            {isUrdu
-              ? 'ایک گروپ بنائیں، دوستوں کو لنک یا QR بھیجیں، پھر سب کے لیے ایک ہی گاڑی بک کریں۔'
-              : 'Organize friends or family with a shareable link or QR code, then confirm one reserved vehicle.'}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => setShowCreate((v) => !v)}
-          disabled={isFrozen}
-          className="min-h-[42px] px-4 rounded-xl bg-[#0E4D3A] text-white text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#0B3E2F] disabled:opacity-50"
-        >
-          <Plus className="w-4 h-4" />
-          <span>{showCreate ? (isUrdu ? 'بند کریں' : 'Close Form') : isUrdu ? 'نیا گروپ بنائیں' : 'Create Group Ride'}</span>
-        </button>
+    <div className="max-w-4xl mx-auto space-y-5">
+      {/* Page Title */}
+      <div className="space-y-1">
+        <h1 className="text-xl sm:text-2xl font-bold text-[#14201B] dark:text-[#F2F6F4] inline-flex items-center gap-2">
+          <Users className="w-6 h-6 text-[#0E4D3A] dark:text-[#34D399]" />
+          <span>{isUrdu ? 'گروپ سواری' : 'Group Rides'}</span>
+        </h1>
+        <p className="text-xs text-[#52635B] dark:text-[#A8B7B0]">
+          {isUrdu
+            ? 'دوستوں یا فیملی کے ساتھ مل کر سفر کریں اور سب کے لیے ایک ہی گاڑی بک کریں۔'
+            : 'Coordinate a trip with friends or family and book one reserved vehicle together.'}
+        </p>
       </div>
 
       {errorMsg && (
-        <div className="rounded-xl bg-[#FEF2F2] border border-[#FECACA] px-4 py-3 text-xs text-[#991B1B]">
+        <div
+          role="alert"
+          className="rounded-xl bg-[#FEF2F2] dark:bg-[#2C1414] border border-[#FECACA] dark:border-[#7F2D2D] px-4 py-3 text-xs font-medium text-[#991B1B] dark:text-[#FCA5A5]"
+        >
           {errorMsg}
         </div>
       )}
       {successMsg && (
-        <div className="rounded-xl bg-[#E7F0EC] border border-[#BBD3C8] px-4 py-3 text-xs text-[#0E4D3A] font-medium">
+        <div className="rounded-xl bg-[#E7F0EC] dark:bg-[#112A22] border border-[#BBD3C8] dark:border-[#245A47] px-4 py-3 text-xs font-medium text-[#0E4D3A] dark:text-[#6EE7B7]">
           {successMsg}
         </div>
       )}
 
-      {/* Create Group Ride Form */}
-      {showCreate && (
-        <form onSubmit={handleCreate} className="bg-white border border-[#DCE3DF] rounded-2xl p-5 space-y-4">
-          <h2 className="text-base font-bold text-[#14201B]">
-            {isUrdu ? 'نئی گروپ سواری ترتیب دیں' : 'Create a New Group Ride'}
+      {/* SECTION 1 — Create a Group Ride */}
+      <section className="rounded-2xl bg-[#0E4D3A] dark:bg-[#112A22] border border-[#0E4D3A] dark:border-[#245A47] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <h2 className="text-base sm:text-lg font-bold text-white">
+            {isUrdu ? 'نئی گروپ سواری بنائیں' : 'Create a Group Ride'}
           </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-[#14201B] mb-1">{isUrdu ? 'پک اپ' : 'Pickup'}</label>
-              <select
-                value={pickupId}
-                onChange={(e) => setPickupId(e.target.value)}
-                className="w-full min-h-[44px] rounded-xl border border-[#DCE3DF] bg-[#F6F8F6] px-3 text-sm"
-              >
-                {localityOptions.map((g) => (
-                  <optgroup key={g.zone} label={g.label}>
-                    {g.items.map((loc) => (
-                      <option key={loc.id} value={loc.id}>{isUrdu ? loc.nameUr : loc.name}</option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-[#14201B] mb-1">{isUrdu ? 'منزل' : 'Destination'}</label>
-              <select
-                value={destId}
-                onChange={(e) => setDestId(e.target.value)}
-                className="w-full min-h-[44px] rounded-xl border border-[#DCE3DF] bg-[#F6F8F6] px-3 text-sm"
-              >
-                {localityOptions.map((g) => (
-                  <optgroup key={g.zone} label={g.label}>
-                    {g.items.map((loc) => (
-                      <option key={loc.id} value={loc.id}>{isUrdu ? loc.nameUr : loc.name}</option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-            </div>
-          </div>
+          <p className="text-xs text-[#D6EAE1] leading-relaxed">
+            {isUrdu
+              ? 'راستہ، وقت اور گاڑی منتخب کریں — فوری دعوت نامہ لنک اور QR کوڈ حاصل کریں۔'
+              : 'Pick your route, time, and vehicle — get a shareable invite link and QR code in 4 quick steps.'}
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={isFrozen}
+          onClick={() => {
+            setErrorMsg('');
+            setSuccessMsg('');
+            setViewMode('create');
+          }}
+          className="min-h-[46px] px-5 rounded-xl bg-white text-[#0E4D3A] dark:bg-[#34D399] dark:text-[#081A14] text-xs font-bold inline-flex items-center justify-center gap-1.5 shrink-0 hover:bg-[#E7F0EC] dark:hover:bg-[#6EE7B7] disabled:opacity-60 disabled:cursor-not-allowed"
+        >
+          <Plus className="w-4 h-4" />
+          <span>{isUrdu ? 'گروپ بنائیں' : 'Start New Group'}</span>
+        </button>
+      </section>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-[#14201B] mb-1">{isUrdu ? 'زمرہ' : 'Category'}</label>
-              <select
-                value={seatingGroup}
-                onChange={(e) => setSeatingGroup(e.target.value as SeatingGroup)}
-                className="w-full min-h-[44px] rounded-xl border border-[#DCE3DF] bg-[#F6F8F6] px-3 text-sm"
-              >
-                <option value="family">{isUrdu ? 'فیملی / گروپ' : 'Family / Group'}</option>
-                <option value="women">{isUrdu ? 'خواتین' : 'Women Only'}</option>
-                <option value="men">{isUrdu ? 'مرد حضرات' : 'Men Only'}</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-[#14201B] mb-1">{isUrdu ? 'کل نشستیں' : 'Max Seats (2–8)'}</label>
-              <input
-                type="number"
-                min={2}
-                max={maxCap}
-                value={maxSeats}
-                onChange={(e) => setMaxSeats(Math.max(2, Math.min(maxCap, Number(e.target.value) || 2)))}
-                className="w-full min-h-[44px] rounded-xl border border-[#DCE3DF] bg-[#F6F8F6] px-3 text-sm font-mono tabular-nums"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-[#14201B] mb-1">{isUrdu ? 'آپ کی نشستیں' : 'Your Seats'}</label>
-              <input
-                type="number"
-                min={1}
-                max={Math.max(1, maxSeats - 1)}
-                value={organizerSeats}
-                onChange={(e) => setOrganizerSeats(Math.max(1, Math.min(maxSeats - 1, Number(e.target.value) || 1)))}
-                className="w-full min-h-[44px] rounded-xl border border-[#DCE3DF] bg-[#F6F8F6] px-3 text-sm font-mono tabular-nums"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-[#14201B] mb-1">{isUrdu ? 'وقت (اختیاری)' : 'Travel Time'}</label>
-              <input
-                type="datetime-local"
-                value={scheduledTime}
-                onChange={(e) => setScheduledTime(e.target.value)}
-                className="w-full min-h-[44px] rounded-xl border border-[#DCE3DF] bg-[#F6F8F6] px-2.5 text-xs font-mono"
-              />
-            </div>
-          </div>
+      {/* SECTION 2 — Join a Group Ride */}
+      <section className="rounded-2xl bg-white dark:bg-[#101311] border border-[#DCE3DF] dark:border-[#2B332F] p-4 sm:p-5 space-y-3">
+        <div>
+          <h2 className="text-sm sm:text-base font-bold text-[#14201B] dark:text-[#F2F6F4]">
+            {isUrdu ? 'گروپ سواری میں شامل ہوں' : 'Join a Group Ride'}
+          </h2>
+          <p className="text-xs text-[#52635B] dark:text-[#A8B7B0] mt-0.5">
+            {isUrdu
+              ? 'دوست کا دعوت نامہ لنک یا کوڈ (مثلاً CW7K9M2P) پیسٹ کریں۔'
+              : 'Paste an invitation link or group code from your organizer.'}
+          </p>
+        </div>
 
+        <div className="flex flex-col sm:flex-row gap-2">
           <input
             type="text"
-            maxLength={300}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder={isUrdu ? 'گروپ کے لیے نوٹ (مثلاً میٹنگ پوائنٹ)...' : 'Group notes (e.g. meetup gate or landmark)...'}
-            className="w-full min-h-[44px] rounded-xl border border-[#DCE3DF] bg-[#F6F8F6] px-3.5 text-sm"
-          />
-
-          <button
-            type="submit"
-            disabled={creating}
-            className="min-h-[46px] px-6 rounded-xl bg-[#0E4D3A] text-white text-sm font-semibold hover:bg-[#0B3E2F] disabled:opacity-50"
-          >
-            {creating ? '...' : isUrdu ? 'گروپ سواری بنائیں اور لنک حاصل کریں' : 'Create Group & Generate Invite'}
-          </button>
-        </form>
-      )}
-
-      {/* Join by Code / Invite Link */}
-      <div className="bg-white border border-[#DCE3DF] rounded-2xl p-4 space-y-3">
-        <p className="text-sm font-bold text-[#14201B]">
-          {isUrdu ? 'دعوت نامے کے کوڈ سے شامل ہوں' : 'Join a Group Ride by Code'}
-        </p>
-        <div className="flex gap-2">
-          <input
-            type="text"
-            value={lookupCode}
-            onChange={(e) => setLookupCode(e.target.value.toUpperCase())}
-            placeholder="e.g. CW7K9M2P"
-            maxLength={16}
-            className="flex-1 min-h-[44px] rounded-xl border border-[#DCE3DF] bg-[#F6F8F6] px-3.5 text-sm font-mono uppercase"
+            value={lookupInput}
+            onChange={(e) => setLookupInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                void handleLookup();
+              }
+            }}
+            placeholder={isUrdu ? 'دعوت نامہ لنک یا کوڈ...' : 'Invite link or code (e.g. CW7K9M2P)'}
+            aria-label={isUrdu ? 'گروپ دعوت نامہ لنک یا کوڈ' : 'Group invite link or code'}
+            className="flex-1 min-h-[44px] rounded-xl border border-[#DCE3DF] dark:border-[#2B332F] bg-[#F6F8F6] dark:bg-[#161A18] px-3.5 text-sm text-[#14201B] dark:text-[#F2F6F4] placeholder:text-[#6B7B73] dark:placeholder:text-[#8E9E96] focus:outline-none focus:border-[#0E4D3A] dark:focus:border-[#34D399]"
           />
           <button
             type="button"
             disabled={lookupLoading}
             onClick={() => void handleLookup()}
-            className="min-h-[44px] px-4 rounded-xl bg-[#0E4D3A] text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+            className="min-h-[44px] px-5 rounded-xl bg-[#0E4D3A] dark:bg-[#107355] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-[#0B3E2F] dark:hover:bg-[#0D5F46] disabled:bg-[#9CA8A2] disabled:dark:bg-[#2A332F] disabled:cursor-not-allowed"
           >
             <Search className="w-4 h-4" />
-            <span>{lookupLoading ? '...' : isUrdu ? 'تلاش' : 'Find'}</span>
+            <span>{lookupLoading ? (isUrdu ? 'تلاش...' : 'Finding...') : isUrdu ? 'تلاش کریں' : 'Find Group'}</span>
           </button>
         </div>
 
         {invitePreview && (() => {
-          const used = invitePreview.members.reduce((s, m) => s + Math.max(1, m.seats || 1), 0);
-          const remaining = Math.max(0, invitePreview.maxSeats - used);
+          const seats = getGroupSeatStats(invitePreview);
           const alreadyMember = invitePreview.memberUids.includes(uid);
+          const previewMeta = decodeGroupMeta(invitePreview);
+          const previewVeh = getGroupVehicleOption(previewMeta.vehicleType);
+          const estShare = estimatePerPersonShare(invitePreview.estimatedVehicleFare, seats.maxSeats);
           return (
-            <div className="rounded-xl bg-[#E7F0EC]/70 border border-[#BBD3C8] p-4 space-y-3">
+            <div className="rounded-xl bg-[#E7F0EC]/75 dark:bg-[#112A22] border border-[#BBD3C8] dark:border-[#245A47] p-4 space-y-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <p className="text-sm font-bold text-[#14201B]">
+                <div className="min-w-0 space-y-0.5">
+                  <p className="text-sm font-bold text-[#14201B] dark:text-[#F2F6F4]">
                     {invitePreview.pickupLocation} → {invitePreview.destination}
                   </p>
-                  <p className="text-xs text-[#52635B] mt-0.5 tabular-nums">
-                    {isUrdu ? 'آرگنائزر: ' : 'Organizer: '}{invitePreview.organizerName} ·{' '}
-                    <span className="font-mono font-bold text-[#0E4D3A]">{invitePreview.groupCode}</span> ·{' '}
-                    {remaining}/{invitePreview.maxSeats} {isUrdu ? 'نشستیں باقی' : 'seats left'}
+                  <p className="text-xs text-[#3A5248] dark:text-[#BDDCD0] tabular-nums">
+                    {formatGroupSchedule(invitePreview.scheduledTime, isUrdu)} ·{' '}
+                    {isUrdu ? previewVeh.labelUr : previewVeh.labelEn} ·{' '}
+                    {seats.remainingSeats}/{seats.maxSeats}{' '}
+                    {isUrdu ? 'نشستیں باقی' : 'seats left'}
+                  </p>
+                  <p className="text-[11px] text-[#52635B] dark:text-[#A9C5B9]">
+                    {isUrdu ? 'آرگنائزر: ' : 'Organizer: '}
+                    <strong className="text-[#14201B] dark:text-[#F2F6F4]">{invitePreview.organizerName}</strong>
+                    {!alreadyMember && invitePreview.organizerPhone
+                      ? ` (${maskPhoneNumber(invitePreview.organizerPhone)})`
+                      : ''}
                   </p>
                 </div>
-                <span className="font-mono text-sm font-extrabold text-[#9A5806]">
-                  ~PKR {invitePreview.estimatedVehicleFare} {isUrdu ? 'کل گاڑی' : 'total'}
-                </span>
+                <div className="text-end shrink-0">
+                  <p className="font-mono text-sm font-extrabold text-[#9A5806] dark:text-[#FCD38D] tabular-nums">
+                    ~PKR {invitePreview.estimatedVehicleFare}
+                  </p>
+                  <p className="text-[11px] text-[#52635B] dark:text-[#C4D6CE] tabular-nums">
+                    ~PKR {estShare}/{isUrdu ? 'فرد (تخمینہ)' : 'pax est.'}
+                  </p>
+                </div>
               </div>
 
               {alreadyMember ? (
-                <p className="text-xs font-semibold text-[#0E4D3A]">
-                  {isUrdu ? 'آپ پہلے سے اس گروپ کے رکن ہیں۔' : 'You are already a member of this group.'}
-                </p>
-              ) : invitePreview.status !== 'open' || remaining === 0 ? (
-                <p className="text-xs font-semibold text-[#9A5806]">
-                  {isUrdu ? 'یہ گروپ بند ہے یا مکمل ہو چکا ہے۔' : 'This group is closed or full.'}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-[#0E4D3A] dark:text-[#6EE7B7]">
+                    {isUrdu ? 'آپ پہلے سے اس گروپ میں شامل ہیں۔' : 'You are already a member of this group.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFallbackCreatedGroup(invitePreview);
+                      setSelectedGroupId(invitePreview.id);
+                      setViewMode('details');
+                    }}
+                    className="min-h-[38px] px-3.5 rounded-lg bg-[#0E4D3A] dark:bg-[#107355] text-white text-xs font-semibold"
+                  >
+                    {isUrdu ? 'تفصیلات دیکھیں' : 'View Details'}
+                  </button>
+                </div>
+              ) : invitePreview.status !== 'open' || seats.remainingSeats === 0 ? (
+                <p className="text-xs font-semibold text-[#9A5806] dark:text-[#FCD38D]">
+                  {isUrdu ? 'یہ گروپ بند ہے یا تمام نشستیں پُر ہو چکی ہیں۔' : 'This group is closed or full.'}
                 </p>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
@@ -509,195 +448,154 @@ export const GroupRidesPanel: React.FC<Props> = ({
                     value={joinName}
                     onChange={(e) => setJoinName(e.target.value)}
                     placeholder={isUrdu ? 'آپ کا نام' : 'Your name'}
-                    className="min-h-[40px] rounded-lg border border-[#DCE3DF] bg-white px-3 text-xs"
+                    className="min-h-[42px] rounded-xl border border-[#DCE3DF] dark:border-[#2B332F] bg-white dark:bg-[#0D1311] px-3 text-xs text-[#14201B] dark:text-[#F2F6F4] placeholder:text-[#6B7B73] dark:placeholder:text-[#8E9E96]"
                   />
                   <input
                     type="tel"
                     value={joinPhone}
                     onChange={(e) => setJoinPhone(e.target.value)}
                     placeholder="03XX-XXXXXXX"
-                    className="min-h-[40px] rounded-lg border border-[#DCE3DF] bg-white px-3 text-xs font-mono"
+                    className="min-h-[42px] rounded-xl border border-[#DCE3DF] dark:border-[#2B332F] bg-white dark:bg-[#0D1311] px-3 text-xs font-mono text-[#14201B] dark:text-[#F2F6F4] placeholder:text-[#6B7B73] dark:placeholder:text-[#8E9E96]"
                   />
                   <input
                     type="number"
                     min={1}
-                    max={remaining}
+                    max={seats.remainingSeats}
                     value={joinSeats}
-                    onChange={(e) => setJoinSeats(Math.max(1, Math.min(remaining, Number(e.target.value) || 1)))}
-                    className="min-h-[40px] rounded-lg border border-[#DCE3DF] bg-white px-3 text-xs font-mono"
+                    onChange={(e) =>
+                      setJoinSeats(Math.max(1, Math.min(seats.remainingSeats, Number(e.target.value) || 1)))
+                    }
+                    aria-label={isUrdu ? 'نشستوں کی تعداد' : 'Seats to reserve'}
+                    className="min-h-[42px] rounded-xl border border-[#DCE3DF] dark:border-[#2B332F] bg-white dark:bg-[#0D1311] px-3 text-xs font-mono text-[#14201B] dark:text-[#F2F6F4] tabular-nums"
                   />
                   <button
                     type="button"
                     disabled={joining || isFrozen}
                     onClick={() => void handleJoin()}
-                    className="min-h-[40px] rounded-lg bg-[#0E4D3A] text-white text-xs font-semibold disabled:opacity-50"
+                    className="min-h-[42px] rounded-xl bg-[#0E4D3A] dark:bg-[#107355] text-white text-xs font-semibold hover:bg-[#0B3E2F] disabled:bg-[#9CA8A2] disabled:dark:bg-[#2A332F] disabled:cursor-not-allowed"
                   >
-                    {joining ? '...' : isUrdu ? 'شامل ہوں' : 'Join Group'}
+                    {joining ? (isUrdu ? 'شامل ہو رہے ہیں...' : 'Joining...') : isUrdu ? 'شامل ہوں' : 'Join Group'}
                   </button>
                 </div>
               )}
             </div>
           );
         })()}
-      </div>
+      </section>
 
-      {/* My Group Rides */}
-      <div className="space-y-3">
-        <h2 className="text-sm font-semibold text-[#52635B]">
-          {isUrdu ? 'میری گروپ سواریاں' : 'Your Group Rides'} ({groups.length})
-        </h2>
+      {/* SECTION 3 — My Group Rides (Compact Ride Cards) */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm sm:text-base font-bold text-[#14201B] dark:text-[#F2F6F4]">
+            {isUrdu ? 'میری گروپ سواریاں' : 'My Group Rides'}{' '}
+            <span className="text-[#52635B] dark:text-[#98A8A0] font-normal">({groups.length})</span>
+          </h2>
+        </div>
+
         {groups.length === 0 ? (
-          <div className="bg-white border border-[#DCE3DF] rounded-2xl p-6 text-center text-sm text-[#52635B]">
-            {isUrdu
-              ? 'ابھی کوئی گروپ سواری نہیں۔ اوپر سے نیا گروپ بنائیں یا کوڈ کے ذریعے شامل ہوں۔'
-              : 'No group rides yet. Create one above or join with a friend’s invite code.'}
+          <div className="rounded-2xl bg-white dark:bg-[#101311] border border-[#DCE3DF] dark:border-[#2B332F] p-8 text-center space-y-2">
+            <Users className="w-8 h-8 text-[#52635B] dark:text-[#6B7B73] mx-auto" />
+            <p className="text-sm font-semibold text-[#14201B] dark:text-[#F2F6F4]">
+              {isUrdu ? 'ابھی کوئی گروپ سواری نہیں ہے' : 'No group rides yet'}
+            </p>
+            <p className="text-xs text-[#52635B] dark:text-[#A8B7B0]">
+              {isUrdu
+                ? 'اوپر سے نئی گروپ سواری بنائیں یا دوست کے لنک کے ذریعے شامل ہوں۔'
+                : 'Create a new group above or join one with a friend’s invite link.'}
+            </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
             {groups.map((g) => {
-              const isOrg = g.organizerId === uid;
-              const used = g.members.reduce((s, m) => s + Math.max(1, m.seats || 1), 0);
-              const remaining = Math.max(0, g.maxSeats - used);
-              const inviteUrl = buildGroupInviteUrl(g.groupCode);
-              const waText = `Join my CARwaan Group Ride (${g.pickupLocation} → ${g.destination}). Code: ${g.groupCode}\n${inviteUrl}`;
+              const linkedBooking = g.bookingId ? bookingsById.get(g.bookingId) ?? null : null;
+              const statusMeta = getGroupStatusMeta(g.status, linkedBooking?.bookingStatus, isUrdu);
+              const meta = decodeGroupMeta(g);
+              const vehicle = getGroupVehicleOption(meta.vehicleType);
+              const seats = getGroupSeatStats(g);
+              const estTotal =
+                linkedBooking && linkedBooking.finalFare > 0
+                  ? linkedBooking.finalFare
+                  : g.estimatedVehicleFare;
+              const estPerPax = estimatePerPersonShare(estTotal, Math.max(1, seats.joinedPassengers));
+
               return (
-                <div key={g.id} className="bg-white border border-[#DCE3DF] rounded-2xl p-4 space-y-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-[#14201B]">
+                <article
+                  key={g.id}
+                  className="rounded-2xl bg-white dark:bg-[#101311] border border-[#DCE3DF] dark:border-[#2B332F] p-4 flex flex-col justify-between gap-3 hover:border-[#0E4D3A]/60 dark:hover:border-[#34D399]/60 transition-colors"
+                >
+                  <div className="space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-sm font-bold text-[#14201B] dark:text-[#F2F6F4] leading-snug">
                         {g.pickupLocation} → {g.destination}
                       </p>
-                      <p className="text-xs text-[#52635B] mt-0.5 tabular-nums">
-                        <span className="font-mono font-bold text-[#0E4D3A]">{g.groupCode}</span> ·{' '}
-                        {used}/{g.maxSeats} {isUrdu ? 'نشستیں پر' : 'seats filled'} ·{' '}
-                        <span className="uppercase font-semibold">{g.status}</span>
-                      </p>
+                      <span
+                        className={`px-2 py-0.5 rounded-md border text-[10px] font-bold shrink-0 ${statusMeta.badgeClass}`}
+                      >
+                        {statusMeta.label}
+                      </span>
                     </div>
-                    <span className="font-mono text-sm font-extrabold text-[#9A5806] shrink-0">
-                      ~PKR {g.estimatedVehicleFare}
-                    </span>
+
+                    <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[#52635B] dark:text-[#B4C3BC]">
+                      <span className="inline-flex items-center gap-1">
+                        <CalendarClock className="w-3.5 h-3.5 text-[#0E4D3A] dark:text-[#34D399]" />
+                        {formatGroupSchedule(g.scheduledTime, isUrdu)}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <Car className="w-3.5 h-3.5 text-[#0E4D3A] dark:text-[#34D399]" />
+                        {isUrdu ? vehicle.labelUr : vehicle.labelEn}
+                      </span>
+                      <span className="inline-flex items-center gap-1 tabular-nums">
+                        <Users className="w-3.5 h-3.5 text-[#0E4D3A] dark:text-[#34D399]" />
+                        {seats.joinedPassengers}/{seats.maxSeats}{' '}
+                        {seats.remainingSeats > 0
+                          ? isUrdu
+                            ? `(${seats.remainingSeats} باقی)`
+                            : `(${seats.remainingSeats} left)`
+                          : isUrdu
+                            ? '(مکمل)'
+                            : '(full)'}
+                      </span>
+                    </div>
                   </div>
 
-                  {/* Members List */}
-                  <ul className="divide-y divide-[#DCE3DF] rounded-xl border border-[#DCE3DF] bg-[#F6F8F6] px-3">
-                    {g.members.map((m) => (
-                      <li key={m.uid} className="py-2 flex items-center justify-between gap-2 text-xs">
-                        <span className="text-[#14201B] truncate">
-                          <strong>{m.name}</strong> {m.isOrganizer ? (isUrdu ? '(آرگنائزر)' : '(Organizer)') : ''} · {m.seats} {isUrdu ? 'سیٹ' : 'seat(s)'}
-                        </span>
-                        {isOrg && !m.isOrganizer && g.status !== 'confirmed' && (
-                          <button
-                            type="button"
-                            onClick={() => void removeGroupRideMember({ groupId: g.id, targetUid: m.uid })}
-                            className="text-[#991B1B] hover:underline inline-flex items-center gap-1"
-                            aria-label="Remove member"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-
-                  {/* Share Actions */}
-                  {g.status !== 'confirmed' && g.status !== 'cancelled' && (
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => void handleCopyInvite(g)}
-                        className="min-h-[38px] px-3 rounded-lg border border-[#DCE3DF] bg-white text-xs font-semibold text-[#14201B] inline-flex items-center gap-1.5 hover:bg-[#F6F8F6]"
-                      >
-                        {copiedId === g.id ? <Check className="w-3.5 h-3.5 text-[#0E4D3A]" /> : <Copy className="w-3.5 h-3.5" />}
-                        <span>{copiedId === g.id ? (isUrdu ? 'کاپی ہو گیا' : 'Copied') : isUrdu ? 'لنک کاپی' : 'Copy Link'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setQrGroup(g)}
-                        className="min-h-[38px] px-3 rounded-lg border border-[#DCE3DF] bg-white text-xs font-semibold text-[#14201B] inline-flex items-center gap-1.5 hover:bg-[#F6F8F6]"
-                      >
-                        <QrCode className="w-3.5 h-3.5" />
-                        <span>QR</span>
-                      </button>
-                      <a
-                        href={buildWhatsAppShareUrl(waText)}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="min-h-[38px] px-3 rounded-lg border border-[#BBD3C8] bg-[#E7F0EC] text-xs font-semibold text-[#0E4D3A] inline-flex items-center gap-1.5"
-                      >
-                        <Send className="w-3.5 h-3.5" />
-                        <span>WhatsApp</span>
-                      </a>
+                  <div className="pt-3 border-t border-[#DCE3DF] dark:border-[#2B332F] flex items-end justify-between gap-3">
+                    <div>
+                      <p className="text-[11px] text-[#52635B] dark:text-[#A8B7B0]">
+                        {linkedBooking?.driverId
+                          ? isUrdu
+                            ? 'قبول شدہ کرایہ'
+                            : 'Final fare'
+                          : isUrdu
+                            ? 'متوقع کل کرایہ'
+                            : 'Est. total fare'}
+                      </p>
+                      <p className="font-mono text-sm font-extrabold text-[#9A5806] dark:text-[#FCD38D] tabular-nums">
+                        {linkedBooking?.driverId ? '' : '~'}PKR {estTotal}
+                      </p>
+                      <p className="text-[10.5px] text-[#52635B] dark:text-[#9CB0A6] tabular-nums">
+                        ~PKR {estPerPax}/{isUrdu ? 'مسافر (تخمینہ)' : 'pax (est.)'}
+                      </p>
                     </div>
-                  )}
 
-                  {/* Organizer Controls */}
-                  {isOrg && g.status !== 'confirmed' && g.status !== 'cancelled' && (
-                    <div className="flex flex-wrap gap-2 pt-2 border-t border-[#DCE3DF]">
-                      <button
-                        type="button"
-                        disabled={busyId === g.id}
-                        onClick={() => void setGroupRideStatus(g.id, g.status === 'open' ? 'closed' : 'open')}
-                        className="min-h-[40px] px-3 rounded-xl border border-[#DCE3DF] bg-[#F6F8F6] text-xs font-semibold text-[#14201B] inline-flex items-center gap-1.5"
-                      >
-                        {g.status === 'open' ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
-                        <span>{g.status === 'open' ? (isUrdu ? 'شامل ہونا بند کریں' : 'Close Joining') : isUrdu ? 'دوبارہ کھولیں' : 'Reopen'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busyId === g.id || isFrozen}
-                        onClick={() => void handleConfirmBooking(g)}
-                        className="flex-1 min-h-[40px] px-4 rounded-xl bg-[#0E4D3A] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
-                      >
-                        <Link2 className="w-3.5 h-3.5" />
-                        <span>
-                          {busyId === g.id
-                            ? '...'
-                            : isUrdu
-                              ? `ایک گاڑی بکنگ شائع کریں (${used} مسافر)`
-                              : `Confirm One Vehicle Booking (${used} pax)`}
-                        </span>
-                      </button>
-                    </div>
-                  )}
-                  {remaining === 0 && g.status === 'open' && (
-                    <p className="text-[11px] font-semibold text-[#0E4D3A]">
-                      {isUrdu ? 'تمام نشستیں پر ہو گئی ہیں۔' : 'All seats are filled! Ready to confirm.'}
-                    </p>
-                  )}
-                </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedGroupId(g.id);
+                        setViewMode('details');
+                        setErrorMsg('');
+                      }}
+                      className="min-h-[40px] px-4 rounded-xl bg-[#0E4D3A] dark:bg-[#107355] text-white text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#0B3E2F] dark:hover:bg-[#0D5F46] shrink-0"
+                    >
+                      <span>{isUrdu ? 'تفصیلات' : 'View Details'}</span>
+                      <ArrowRight className={`w-3.5 h-3.5 ${isUrdu ? 'rotate-180' : ''}`} />
+                    </button>
+                  </div>
+                </article>
               );
             })}
           </div>
         )}
-      </div>
-
-      {/* QR Invite Modal */}
-      {qrGroup && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
-          <div className="w-full max-w-sm rounded-2xl bg-white border border-[#DCE3DF] p-5 space-y-4 text-center">
-            <h3 className="text-base font-bold text-[#14201B]">
-              {isUrdu ? `گروپ QR: ${qrGroup.groupCode}` : `Group Invite QR: ${qrGroup.groupCode}`}
-            </h3>
-            <p className="text-xs text-[#52635B]">
-              {qrGroup.pickupLocation} → {qrGroup.destination}
-            </p>
-            <div className="flex justify-center bg-[#F6F8F6] border border-[#DCE3DF] rounded-xl p-4">
-              {qrDataUrl ? (
-                <img src={qrDataUrl} alt={`Group ${qrGroup.groupCode} QR`} className="w-48 h-48 rounded-lg bg-white p-2" />
-              ) : (
-                <span className="text-xs text-[#52635B]">Generating QR...</span>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => setQrGroup(null)}
-              className="w-full min-h-[42px] rounded-xl bg-[#0E4D3A] text-white text-xs font-semibold"
-            >
-              {isUrdu ? 'بند کریں' : 'Close'}
-            </button>
-          </div>
-        </div>
-      )}
+      </section>
     </div>
   );
 };

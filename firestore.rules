@@ -210,6 +210,120 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidLocality(data) {
+      return data.keys().hasAll([
+          'name', 'nameUr', 'altNames', 'lat', 'lng',
+          'city', 'tehsil', 'district', 'zone',
+          'isActive', 'isApprox', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'name', 'nameUr', 'altNames', 'romanUrduNames', 'locationType', 'address',
+          'lat', 'lng',
+          'city', 'tehsil', 'district', 'zone',
+          'isActive', 'isApprox',
+          'verificationStatus', 'verificationSource', 'lastVerifiedDate', 'auditNote',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 140 &&
+        data.nameUr is string && data.nameUr.size() <= 160 &&
+        data.altNames is list && data.altNames.size() <= 12 &&
+        (data.altNames.size() == 0 || data.altNames[0] is string) &&
+        (!('romanUrduNames' in data) || (data.romanUrduNames is list && data.romanUrduNames.size() <= 12 && (data.romanUrduNames.size() == 0 || data.romanUrduNames[0] is string))) &&
+        (!('locationType' in data) || data.locationType in ['city', 'town', 'suburb', 'neighbourhood', 'housing_society', 'colony', 'village', 'station', 'chowk', 'road', 'market', 'education', 'hospital', 'mosque', 'shop', 'landmark', 'other']) &&
+        (!('address' in data) || (data.address is string && data.address.size() <= 200)) &&
+        data.lat is number && data.lat >= -90 && data.lat <= 90 &&
+        data.lng is number && data.lng >= -180 && data.lng <= 180 &&
+        data.city is string && data.city.size() <= 100 &&
+        data.tehsil is string && data.tehsil.size() <= 100 &&
+        data.district is string && data.district.size() <= 100 &&
+        data.zone in ['A', 'B', 'C', 'D', 'E', 'custom'] &&
+        data.isActive is bool &&
+        data.isApprox is bool &&
+        (!('verificationStatus' in data) || data.verificationStatus in ['needs_admin_verification', 'imported_unverified', 'verified_osm', 'verified_google_ref', 'rejected']) &&
+        (!('verificationSource' in data) || (data.verificationSource is string && data.verificationSource.size() <= 240)) &&
+        (!('lastVerifiedDate' in data) || (data.lastVerifiedDate is string && data.lastVerifiedDate.size() <= 32)) &&
+        (!('auditNote' in data) || (data.auditNote is string && data.auditNote.size() <= 400)) &&
+        (data.isActive == false || (
+          'verificationStatus' in data &&
+          data.verificationStatus in ['verified_osm', 'verified_google_ref'] &&
+          'verificationSource' in data && data.verificationSource.size() >= 5 &&
+          'lastVerifiedDate' in data && data.lastVerifiedDate.size() >= 8
+        )) &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLocalPlace(data, placeId) {
+      return data.keys().hasAll([
+          'id', 'name', 'aliases', 'urduName', 'romanNames', 'category',
+          'city', 'locality', 'parentLocationId', 'phase', 'block', 'street',
+          'latitude', 'longitude', 'geometryType', 'plusCode', 'googleMapsUrl',
+          'source', 'verificationStatus', 'confidenceLevel', 'notes', 'isActive',
+          'verifiedByUid', 'verifiedByName', 'verifiedAt', 'createdByUid',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'name', 'aliases', 'urduName', 'romanNames', 'category',
+          'city', 'locality', 'parentLocationId', 'phase', 'block', 'street',
+          'latitude', 'longitude', 'geometryType', 'plusCode', 'googleMapsUrl',
+          'source', 'verificationStatus', 'confidenceLevel', 'notes', 'isActive',
+          'verifiedByUid', 'verifiedByName', 'verifiedAt', 'createdByUid',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) && data.id == placeId &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 160 &&
+        !(data.name.matches('(?i).*paradise\\s*city.*')) &&
+        data.aliases is list && data.aliases.size() <= 24 &&
+        (data.aliases.size() == 0 || data.aliases[0] is string) &&
+        data.urduName is string && data.urduName.size() <= 160 &&
+        data.romanNames is list && data.romanNames.size() <= 24 &&
+        (data.romanNames.size() == 0 || data.romanNames[0] is string) &&
+        data.category in [
+          'housing_society', 'colony', 'neighbourhood', 'phase', 'block',
+          'road', 'street', 'chowk', 'market', 'mosque', 'park', 'school',
+          'university', 'hospital', 'clinic', 'landmark', 'pickup_point',
+          'dropoff_point', 'village', 'town', 'city', 'other'
+        ] &&
+        data.city is string && data.city.size() <= 100 &&
+        data.locality is string && data.locality.size() <= 140 &&
+        data.parentLocationId is string && data.parentLocationId.size() <= 128 &&
+        data.phase is string && data.phase.size() <= 64 &&
+        data.block is string && data.block.size() <= 64 &&
+        data.street is string && data.street.size() <= 120 &&
+        (data.latitude == null || (data.latitude is number && data.latitude >= -90 && data.latitude <= 90)) &&
+        (data.longitude == null || (data.longitude is number && data.longitude >= -180 && data.longitude <= 180)) &&
+        ((data.latitude == null && data.longitude == null) || (data.latitude is number && data.longitude is number && !(data.latitude == 0 && data.longitude == 0))) &&
+        data.geometryType in ['point', 'polygon_ref', 'unknown'] &&
+        data.plusCode is string && data.plusCode.size() <= 32 &&
+        data.googleMapsUrl is string && data.googleMapsUrl.size() <= 400 &&
+        (data.googleMapsUrl == '' || data.googleMapsUrl.matches('^https://.*')) &&
+        data.source is string && data.source.size() <= 300 &&
+        data.verificationStatus in ['VERIFIED', 'RESEARCHED', 'NEEDS_REVIEW', 'UNVERIFIED'] &&
+        data.confidenceLevel in ['HIGH', 'MEDIUM', 'LOW'] &&
+        data.notes is string && data.notes.size() <= 600 &&
+        data.isActive is bool &&
+        data.verifiedByUid is string && data.verifiedByUid.size() <= 128 &&
+        data.verifiedByName is string && data.verifiedByName.size() <= 120 &&
+        data.verifiedAt is string && data.verifiedAt.size() <= 64 &&
+        (data.isActive == false || (
+          data.verificationStatus in ['VERIFIED', 'RESEARCHED'] &&
+          data.latitude is number &&
+          data.longitude is number &&
+          data.source.size() >= 3
+        )) &&
+        (data.verificationStatus != 'VERIFIED' || (
+          data.latitude is number &&
+          data.longitude is number &&
+          data.source.size() >= 3 &&
+          data.verifiedByUid.size() >= 1 &&
+          data.verifiedAt.size() >= 8
+        )) &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     function isValidFareRule(data) {
       return data.keys().hasAll(['routeId', 'rideType', 'baseFare', 'perPassengerFare', 'isActive', 'notes', 'updatedAt']) &&
         data.keys().hasOnly(['routeId', 'vehicleType', 'rideType', 'baseFare', 'perPassengerFare', 'isActive', 'notes', 'updatedAt']) &&
@@ -518,7 +632,7 @@ service cloud.firestore {
         data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120 &&
         data.actorRole in ['admin', 'dispatcher', 'system'] &&
         data.action is string && data.action.size() >= 2 && data.action.size() <= 80 &&
-        data.targetType in ['booking', 'driver', 'fare_rule', 'settlement', 'wallet', 'dispatcher', 'settings', 'user', 'group_ride'] &&
+        data.targetType in ['booking', 'driver', 'fare_rule', 'settlement', 'wallet', 'dispatcher', 'settings', 'user', 'group_ride', 'locality'] &&
         data.targetId is string && data.targetId.size() <= 128 &&
         data.previousValue is string && data.previousValue.size() <= 600 &&
         data.newValue is string && data.newValue.size() <= 600 &&
@@ -1479,6 +1593,63 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly(['members', 'memberUids', 'updatedAt']))
         );
       allow delete: if isValidId(groupId) && isAdmin();
+    }
+
+    // ─── Admin-Managed Verified Localities (Non-PII catalog) ───────────────
+    match /localities/{localityId} {
+      allow get: if isValidId(localityId);
+      allow list: if true;
+      allow create: if isValidId(localityId) &&
+        isValidLocality(incoming()) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isDispatcherWith('canManageFares') &&
+            incoming().isActive == false &&
+            'verificationStatus' in incoming() &&
+            incoming().verificationStatus in ['needs_admin_verification', 'imported_unverified'])
+        );
+      allow update: if isValidId(localityId) &&
+        isValidLocality(incoming()) &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isDispatcherWith('canManageFares') &&
+            incoming().isActive == false &&
+            'verificationStatus' in incoming() &&
+            incoming().verificationStatus in ['needs_admin_verification', 'imported_unverified'])
+        );
+      allow delete: if isValidId(localityId) && isAdmin();
+    }
+
+    // ─── Local Places Research & Verification Database (Non-PII catalog) ───
+    match /localPlaces/{placeId} {
+      allow get: if isValidId(placeId);
+      allow list: if true;
+      allow create: if isValidId(placeId) &&
+        isValidLocalPlace(incoming(), placeId) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isDispatcherWith('canManageFares') &&
+            incoming().isActive == false &&
+            incoming().verificationStatus in ['NEEDS_REVIEW', 'UNVERIFIED'])
+        );
+      allow update: if isValidId(placeId) &&
+        isValidLocalPlace(incoming(), placeId) &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isDispatcherWith('canManageFares') &&
+            incoming().isActive == false &&
+            incoming().verificationStatus in ['NEEDS_REVIEW', 'UNVERIFIED'] &&
+            !(existing().verificationStatus in ['VERIFIED', 'RESEARCHED']))
+        );
+      allow delete: if isValidId(placeId) && isAdmin();
     }
   }
 }

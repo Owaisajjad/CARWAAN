@@ -1,5 +1,6 @@
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -41,6 +42,7 @@ import type {
   BookingRecord,
   BookingStatus,
   ChatMessageRecord,
+  CustomLocalityRecord,
   DispatcherRecord,
   DriverLocationRecord,
   DriverPayoutRecord,
@@ -74,6 +76,16 @@ import type {
   WalletTransactionRecord,
   WalletTransactionType,
 } from './types';
+import {
+  isExcludedPlaceName,
+  isValidCoordPair,
+  makeLocalPlaceId,
+  sanitizeHttpsMapsUrl,
+  slugifyPlaceId,
+  type LocalPlaceDraft,
+  type LocalPlaceRecord,
+  type LocalPlaceVerificationStatus,
+} from './localPlaces';
 
 export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
   commissionPercent: 10,
@@ -3310,8 +3322,9 @@ export function subscribeUserGroupRides(
   );
 }
 
-export async function findGroupRideByCode(groupCode: string): Promise<GroupRideRecord | null> {
-  const cleanCode = groupCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+export async function findGroupRideByCode(groupCodeOrUrl: string): Promise<GroupRideRecord | null> {
+  const { extractGroupCodeFromInput } = await import('./groupRideMeta');
+  const cleanCode = extractGroupCodeFromInput(groupCodeOrUrl);
   if (!cleanCode) return null;
   try {
     const q = query(
@@ -3346,11 +3359,20 @@ export async function createGroupRide(params: {
   organizerSeats?: number;
   notes: string;
   estimatedVehicleFare: number;
+  vehicleType?: VehicleType;
+  rideMode?: 'shared_group' | 'private_vehicle';
+  estimatedDurationMin?: number | null;
 }): Promise<{ id: string; groupCode: string }> {
+  const { encodeGroupNotesWithMeta } = await import('./groupRideMeta');
   const id = makeDocId('grp');
   const groupCode = generateGroupRideCode();
   const safeMaxSeats = Math.max(2, Math.min(8, Math.round(params.maxSeats)));
   const orgSeats = Math.max(1, Math.min(safeMaxSeats, Math.round(params.organizerSeats ?? 1)));
+  const encodedNotes = encodeGroupNotesWithMeta(params.notes, {
+    vehicleType: params.vehicleType === 'auto_rickshaw' ? 'auto_rickshaw' : 'car',
+    rideMode: params.rideMode === 'shared_group' ? 'shared_group' : 'private_vehicle',
+    durationMin: params.estimatedDurationMin ?? null,
+  });
   const organizerMember: GroupRideMember = {
     uid: params.organizerId,
     name: params.organizerName.trim().slice(0, 120),
@@ -3360,6 +3382,7 @@ export async function createGroupRide(params: {
     isOrganizer: true,
   };
   try {
+    // Strictly matches deployed firestore.rules isValidGroupRide hasOnly keys
     await setDoc(doc(db, 'groupRides', id), {
       groupCode,
       organizerId: params.organizerId,
@@ -3376,7 +3399,7 @@ export async function createGroupRide(params: {
       scheduledTime: params.scheduledTime.trim().slice(0, 64),
       seatingGroup: params.seatingGroup,
       maxSeats: safeMaxSeats,
-      notes: params.notes.trim().slice(0, 400),
+      notes: encodedNotes,
       status: 'open' as GroupRideStatus,
       estimatedVehicleFare: Math.max(0, Math.round(params.estimatedVehicleFare)),
       members: [organizerMember],
@@ -3435,6 +3458,16 @@ export async function joinGroupRide(params: {
       });
       updated = { ...live, members: nextMembers, memberUids: nextUids };
     });
+
+    if (updated && (updated as GroupRideRecord).organizerId !== params.uid) {
+      const g = updated as GroupRideRecord;
+      void createNotification({
+        userId: g.organizerId,
+        bookingId: g.bookingId || g.id,
+        notificationType: 'group_member_joined',
+        message: `${params.name.trim()} joined your group ride ${g.groupCode} (${reqSeats} seat${reqSeats > 1 ? 's' : ''}).`,
+      });
+    }
     return updated!;
   } catch (error) {
     if (
@@ -3450,11 +3483,74 @@ export async function joinGroupRide(params: {
   }
 }
 
+export async function leaveGroupRide(params: {
+  groupId: string;
+  uid: string;
+  userName: string;
+}): Promise<{ organizerId: string; groupCode: string }> {
+  const ref = doc(db, 'groupRides', params.groupId);
+  let meta = { organizerId: '', groupCode: '' };
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) throw new Error('Group ride not found.');
+      const live = snap.data() as Omit<GroupRideRecord, 'id'>;
+      if (live.organizerId === params.uid) {
+        throw new Error('Organizers cannot leave their own group. Cancel the group ride instead.');
+      }
+      if (live.status === 'confirmed' || live.status === 'cancelled') {
+        throw new Error('Cannot leave after the group ride booking is confirmed or cancelled.');
+      }
+      if (!live.memberUids.includes(params.uid)) {
+        throw new Error('You are not a member of this group ride.');
+      }
+      const nextMembers = live.members.filter((m) => m.uid !== params.uid);
+      const nextUids = live.memberUids.filter((u) => u !== params.uid);
+      tx.update(ref, {
+        members: nextMembers,
+        memberUids: nextUids,
+        updatedAt: serverTimestamp(),
+      });
+      meta = { organizerId: live.organizerId, groupCode: live.groupCode };
+    });
+
+    if (meta.organizerId) {
+      void createNotification({
+        userId: meta.organizerId,
+        bookingId: params.groupId,
+        notificationType: 'group_member_left',
+        message: `${params.userName.trim()} left group ride ${meta.groupCode}. Their seat(s) are now available.`,
+      });
+    }
+    return meta;
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    if (msg.includes('permission-denied') || msg.includes('Missing or insufficient permissions')) {
+      throw new Error(
+        'SELF_LEAVE_RULES_PENDING: Direct member self-leave requires the pending Firestore security rules update. Please ask the group organizer to remove you for now.',
+      );
+    }
+    if (
+      error instanceof Error &&
+      (error.message.includes('Organizers cannot') ||
+        error.message.includes('Cannot leave') ||
+        error.message.includes('not a member') ||
+        error.message.includes('not found'))
+    ) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.WRITE, `groupRides/${params.groupId}`);
+  }
+}
+
 export async function removeGroupRideMember(params: {
   groupId: string;
   targetUid: string;
+  targetName?: string;
 }): Promise<void> {
   const ref = doc(db, 'groupRides', params.groupId);
+  let groupCode = '';
+  let bookingId = '';
   try {
     await runTransaction(db, async (tx) => {
       const snap = await tx.get(ref);
@@ -3462,6 +3558,9 @@ export async function removeGroupRideMember(params: {
       const live = snap.data() as Omit<GroupRideRecord, 'id'>;
       if (live.status === 'confirmed') {
         throw new Error('Cannot remove members after the ride booking is confirmed.');
+      }
+      if (live.status === 'cancelled') {
+        throw new Error('Cannot remove members from a cancelled group ride.');
       }
       if (live.organizerId === params.targetUid) {
         throw new Error('The group organizer cannot be removed.');
@@ -3473,9 +3572,20 @@ export async function removeGroupRideMember(params: {
         memberUids: nextUids,
         updatedAt: serverTimestamp(),
       });
+      groupCode = live.groupCode;
+      bookingId = live.bookingId || params.groupId;
+    });
+
+    void createNotification({
+      userId: params.targetUid,
+      bookingId: bookingId || params.groupId,
+      notificationType: 'group_member_removed',
+      message: `You were removed from group ride ${groupCode} by the organizer.`,
     });
   } catch (error) {
-    if (error instanceof Error && error.message.includes('Cannot')) throw error;
+    if (error instanceof Error && (error.message.includes('Cannot') || error.message.includes('organizer cannot'))) {
+      throw error;
+    }
     handleFirestoreError(error, OperationType.WRITE, `groupRides/${params.groupId}`);
   }
 }
@@ -3491,6 +3601,48 @@ export async function setGroupRideStatus(groupId: string, status: GroupRideStatu
   }
 }
 
+export async function cancelGroupRide(params: {
+  group: GroupRideRecord;
+  reason: string;
+  linkedBooking?: BookingRecord | null;
+}): Promise<{ bookingCancelled: boolean }> {
+  const cleanReason = params.reason.trim().slice(0, 200);
+  if (!cleanReason) {
+    throw new Error('Please provide a cancellation reason.');
+  }
+
+  let bookingCancelled = false;
+  if (params.linkedBooking && params.linkedBooking.bookingStatus !== 'CANCELLED') {
+    await passengerCancelBooking(params.linkedBooking);
+    bookingCancelled = true;
+  }
+
+  const ref = doc(db, 'groupRides', params.group.id);
+  try {
+    // Strictly updates only keys allowed by deployed firestore.rules
+    await updateDoc(ref, {
+      status: 'cancelled' as GroupRideStatus,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `groupRides/${params.group.id}`);
+  }
+
+  // Attempt best-effort notification to non-organizer members (note: cross-user group notifications
+  // before a booking exists require the pending firestore.rules update; organizer self-notification works today).
+  const targetMembers = params.group.members.filter((m) => m.uid !== params.group.organizerId);
+  for (const m of targetMembers) {
+    void createNotification({
+      userId: m.uid,
+      bookingId: params.group.bookingId || params.group.id,
+      notificationType: 'group_cancelled',
+      message: `Group ride ${params.group.groupCode} (${params.group.pickupLocation} → ${params.group.destination}) was cancelled. Reason: ${cleanReason}`,
+    });
+  }
+
+  return { bookingCancelled };
+}
+
 export async function confirmGroupRideBooking(params: {
   group: GroupRideRecord;
   vehicleFare: number;
@@ -3498,44 +3650,618 @@ export async function confirmGroupRideBooking(params: {
   fareBreakdownSnapshot?: string;
   autoPublish?: boolean;
   maxCapacity?: number;
+  vehicleType?: VehicleType;
 }): Promise<{ bookingId: string; status: BookingStatus }> {
-  const totalSeats = params.group.members.reduce((sum, m) => sum + Math.max(1, m.seats || 1), 0);
+  // Atomic pre-check prevents multiple bookings for the same group ride
+  const groupRef = doc(db, 'groupRides', params.group.id);
+  const liveSnap = await getDoc(groupRef);
+  if (!liveSnap.exists()) {
+    throw new Error('Group ride no longer exists.');
+  }
+  const liveGroup = { id: liveSnap.id, ...(liveSnap.data() as Omit<GroupRideRecord, 'id'>) };
+  if (liveGroup.status === 'cancelled') {
+    throw new Error('Cannot book a cancelled group ride.');
+  }
+  if (liveGroup.bookingId && liveGroup.status === 'confirmed') {
+    throw new Error('A vehicle booking has already been created for this group ride.');
+  }
+
+  const totalSeats = liveGroup.members.reduce((sum, m) => sum + Math.max(1, m.seats || 1), 0);
+  const safeCap = Math.min(8, Math.max(2, params.maxCapacity ?? 8));
+  if (totalSeats > safeCap) {
+    throw new Error(`Total passengers (${totalSeats}) exceeds maximum capacity (${safeCap}).`);
+  }
+
+  const vehicleNote = params.vehicleType === 'auto_rickshaw' ? 'Auto Rickshaw requested' : 'Car/Family vehicle requested';
+  const cleanUserNotes = liveGroup.notes.replace(/\[\[CW:[^\]]+\]\]\s*$/i, '').trim();
+
   const res = await createBookingRequest({
-    passengerId: params.group.organizerId,
-    passengerName: params.group.organizerName,
-    passengerPhone: params.group.organizerPhone,
-    routeId: params.group.routeId,
-    pickupLocation: params.group.pickupLocation,
-    destination: params.group.destination,
-    pickupLat: params.group.pickupLat,
-    pickupLng: params.group.pickupLng,
-    destLat: params.group.destLat,
-    destLng: params.group.destLng,
-    passengerCount: Math.max(1, Math.min(params.maxCapacity ?? 8, totalSeats)),
+    passengerId: liveGroup.organizerId,
+    passengerName: liveGroup.organizerName,
+    passengerPhone: liveGroup.organizerPhone,
+    routeId: liveGroup.routeId,
+    pickupLocation: liveGroup.pickupLocation,
+    destination: liveGroup.destination,
+    pickupLat: liveGroup.pickupLat,
+    pickupLng: liveGroup.pickupLng,
+    destLat: liveGroup.destLat,
+    destLng: liveGroup.destLng,
+    passengerCount: Math.max(1, Math.min(safeCap, totalSeats)),
     seatingGroup: 'family',
     rideType: 'private',
-    scheduledTime: params.group.scheduledTime,
-    notes: `${params.group.notes ? `${params.group.notes} · ` : ''}Group ${params.group.groupCode} (${params.group.members.length} members)`.slice(0, 500),
+    scheduledTime: liveGroup.scheduledTime,
+    notes: `${cleanUserNotes ? `${cleanUserNotes} · ` : ''}Group ${liveGroup.groupCode} (${liveGroup.members.length} member${liveGroup.members.length > 1 ? 's' : ''}, ${totalSeats} pax · ${vehicleNote})`.slice(0, 500),
     suggestedFare: params.vehicleFare,
     fareType: 'per_vehicle',
     pricingConfigVersion: params.pricingConfigVersion,
     fareBreakdownSnapshot: params.fareBreakdownSnapshot,
-    groupRideId: params.group.id,
-    distanceKm: params.group.distanceKm,
+    groupRideId: liveGroup.id,
+    distanceKm: liveGroup.distanceKm,
     autoPublish: params.autoPublish ?? true,
-    maxCapacity: params.maxCapacity ?? 8,
-    requestKey: `grp_${params.group.id}`,
+    maxCapacity: safeCap,
+    requestKey: `grp_${liveGroup.id}`,
   });
 
-  await updateDoc(doc(db, 'groupRides', params.group.id), {
+  await updateDoc(groupRef, {
     status: 'confirmed',
     bookingId: res.bookingId,
     estimatedVehicleFare: Math.max(0, Math.round(params.vehicleFare)),
     updatedAt: serverTimestamp(),
   });
 
+  // Notify joined members (best-effort; full cross-member group notifications depend on pending rules update)
+  for (const m of liveGroup.members) {
+    if (m.uid === liveGroup.organizerId) continue;
+    void createNotification({
+      userId: m.uid,
+      bookingId: res.bookingId,
+      notificationType: 'group_booking_created',
+      message: `Group ${liveGroup.groupCode} booking submitted for one reserved vehicle (${totalSeats} pax, est. PKR ${Math.round(params.vehicleFare)}).`,
+    });
+  }
+
   return { bookingId: res.bookingId, status: res.status };
 }
 
+// ─── Admin-Managed Verified Localities ───────────────────────────────────────
+export function subscribeLocalities(
+  onData: (rows: CustomLocalityRecord[]) => void,
+  onError?: (err: unknown) => void,
+): () => void {
+  const q = query(collection(db, 'localities'), orderBy('name', 'asc'), limit(300));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const rows: CustomLocalityRecord[] = snap.docs.map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<CustomLocalityRecord, 'id'>),
+      }));
+      onData(rows);
+    },
+    (err) => {
+      if (onError) onError(err);
+      else handleFirestoreError(err, OperationType.LIST, 'localities');
+    },
+  );
+}
 
+export async function adminSaveLocality(params: {
+  id?: string;
+  name: string;
+  nameUr?: string;
+  altNames: string[];
+  romanUrduNames?: string[];
+  locationType?: CustomLocalityRecord['locationType'];
+  address?: string;
+  lat: number;
+  lng: number;
+  city: string;
+  tehsil: string;
+  district: string;
+  zone: 'A' | 'B' | 'C' | 'D' | 'E' | 'custom';
+  isActive: boolean;
+  isApprox: boolean;
+  verificationStatus:
+    | 'needs_admin_verification'
+    | 'imported_unverified'
+    | 'verified_osm'
+    | 'verified_google_ref'
+    | 'rejected';
+  verificationSource: string;
+  lastVerifiedDate: string;
+  auditNote?: string;
+  reason?: string;
+  actor?: AuditActor;
+  createdByUid: string;
+  existing?: CustomLocalityRecord | null;
+}): Promise<string> {
+  const cleanName = params.name.trim().slice(0, 140);
+  if (cleanName.length < 2) throw new Error('Locality name must be at least 2 characters.');
+  if (/paradise\s*city/i.test(cleanName)) {
+    throw new Error('Paradise City Nowshera is explicitly excluded from CARwaan coverage.');
+  }
+  if (
+    !Number.isFinite(params.lat) ||
+    !Number.isFinite(params.lng) ||
+    params.lat < -90 ||
+    params.lat > 90 ||
+    params.lng < -180 ||
+    params.lng > 180 ||
+    (params.lat === 0 && params.lng === 0)
+  ) {
+    throw new Error('Please provide valid map coordinates.');
+  }
+
+  const isVerified =
+    params.verificationStatus === 'verified_osm' ||
+    params.verificationStatus === 'verified_google_ref';
+  const cleanSource = params.verificationSource.trim().slice(0, 240);
+  const cleanDate = params.lastVerifiedDate.trim().slice(0, 32);
+  const cleanNote = (params.auditNote || '').trim().slice(0, 400);
+  const cleanReason = (params.reason || '').trim().slice(0, 400);
+
+  // Never allow unverified locality corrections to be published automatically
+  const safeActive = isVerified ? Boolean(params.isActive) : false;
+  if (isVerified && cleanSource.length < 5) {
+    throw new Error('A geographic verification source (e.g., OSM node/way ID or field GPS log) is required before publishing.');
+  }
+  if (isVerified && cleanDate.length < 8) {
+    throw new Error('A valid verification date (YYYY-MM-DD) is required before publishing.');
+  }
+
+  const slug = cleanName
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 48);
+  const localityId = params.id?.trim() || `cloc_${slug || 'place'}_${Date.now().toString(36)}`;
+  const ref = doc(db, 'localities', localityId);
+
+  const altNames = params.altNames
+    .map((s) => s.trim().slice(0, 80))
+    .filter(Boolean)
+    .slice(0, 12);
+  const romanUrduNames = (params.romanUrduNames || [])
+    .map((s) => s.trim().slice(0, 80))
+    .filter(Boolean)
+    .slice(0, 12);
+  const ALLOWED_LOCATION_TYPES = new Set([
+    'city', 'town', 'suburb', 'neighbourhood', 'housing_society', 'colony', 'village',
+    'station', 'chowk', 'road', 'market', 'education', 'hospital', 'mosque', 'shop',
+    'landmark', 'other',
+  ]);
+  const cleanLocationType =
+    params.locationType && ALLOWED_LOCATION_TYPES.has(params.locationType)
+      ? params.locationType
+      : undefined;
+  const cleanAddress = (params.address || '').trim().slice(0, 200);
+  const nextLat = Number(params.lat.toFixed(6));
+  const nextLng = Number(params.lng.toFixed(6));
+
+  const optionalFields: Record<string, unknown> = {
+    romanUrduNames,
+    address: cleanAddress,
+  };
+  if (cleanLocationType) {
+    optionalFields.locationType = cleanLocationType;
+  }
+
+  try {
+    if (params.existing) {
+      await updateDoc(ref, {
+        name: cleanName,
+        nameUr: (params.nameUr || '').trim().slice(0, 160),
+        altNames,
+        ...optionalFields,
+        lat: nextLat,
+        lng: nextLng,
+        city: params.city.trim().slice(0, 100),
+        tehsil: params.tehsil.trim().slice(0, 100),
+        district: params.district.trim().slice(0, 100),
+        zone: params.zone,
+        isActive: safeActive,
+        isApprox: params.isApprox,
+        verificationStatus: params.verificationStatus,
+        verificationSource: cleanSource,
+        lastVerifiedDate: cleanDate,
+        auditNote: cleanNote,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        name: cleanName,
+        nameUr: (params.nameUr || '').trim().slice(0, 160),
+        altNames,
+        ...optionalFields,
+        lat: nextLat,
+        lng: nextLng,
+        city: params.city.trim().slice(0, 100),
+        tehsil: params.tehsil.trim().slice(0, 100),
+        district: params.district.trim().slice(0, 100),
+        zone: params.zone,
+        isActive: safeActive,
+        isApprox: params.isApprox,
+        verificationStatus: params.verificationStatus,
+        verificationSource: cleanSource,
+        lastVerifiedDate: cleanDate,
+        auditNote: cleanNote,
+        createdByUid: params.createdByUid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    if (params.actor) {
+      const prevSummary = params.existing
+        ? `${params.existing.name} (${params.existing.lat.toFixed(5)}, ${params.existing.lng.toFixed(5)}) · ${params.existing.verificationStatus || 'needs_admin_verification'} · ${params.existing.isActive ? 'live' : 'hidden'}`
+        : 'New locality submission';
+      const typeTag = cleanLocationType ? ` · ${cleanLocationType}` : '';
+      const newSummary = `${cleanName}${typeTag} (${nextLat.toFixed(5)}, ${nextLng.toFixed(5)}) · ${params.verificationStatus} · ${safeActive ? 'live' : 'hidden'}`;
+      const action = !params.existing
+        ? 'locality_created'
+        : params.verificationStatus === 'rejected'
+          ? 'locality_rejected'
+          : isVerified && safeActive
+            ? 'locality_verified_published'
+            : 'locality_updated';
+      await writeAuditLog({
+        actor: params.actor,
+        action,
+        targetType: 'locality',
+        targetId: localityId,
+        previousValue: prevSummary,
+        newValue: newSummary,
+        reason: cleanReason || cleanSource || 'Admin locality verification update',
+      });
+    }
+
+    return localityId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `localities/${localityId}`);
+  }
+}
+
+export async function adminDeleteLocality(
+  localityId: string,
+  meta?: { name?: string; actor?: AuditActor; reason?: string },
+): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'localities', localityId));
+    if (meta?.actor) {
+      await writeAuditLog({
+        actor: meta.actor,
+        action: 'locality_deleted',
+        targetType: 'locality',
+        targetId: localityId,
+        previousValue: meta.name || localityId,
+        newValue: 'deleted',
+        reason: (meta.reason || 'Deleted unverified manual locality record').slice(0, 400),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `localities/${localityId}`);
+  }
+}
+
+// ─── Structured Local Places Geography Database (/localPlaces) ──────────────
+function sanitizeLocalPlaceId(raw: string): string {
+  const cleaned = raw.trim().replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
+  return cleaned || `lp_${Date.now().toString(36)}`;
+}
+
+function buildValidatedLocalPlacePayload(params: {
+  id: string;
+  draft: LocalPlaceDraft;
+  actor?: AuditActor;
+  createdByUid: string;
+  existing?: LocalPlaceRecord | null;
+}): { payload: Record<string, unknown>; safeActive: boolean; safeStatus: LocalPlaceVerificationStatus } {
+  const cleanName = params.draft.name.trim().slice(0, 160);
+  if (cleanName.length < 2) {
+    throw new Error('Place name must be at least 2 characters.');
+  }
+  const excl = isExcludedPlaceName(cleanName);
+  if (excl.excluded) {
+    throw new Error(excl.reason);
+  }
+
+  const coordsValid = isValidCoordPair(params.draft.latitude, params.draft.longitude);
+  const latitude = coordsValid ? Number((params.draft.latitude as number).toFixed(6)) : null;
+  const longitude = coordsValid ? Number((params.draft.longitude as number).toFixed(6)) : null;
+  const safeUrl = sanitizeHttpsMapsUrl(params.draft.googleMapsUrl);
+  const cleanSource = params.draft.source.trim().slice(0, 300);
+
+  let safeStatus: LocalPlaceVerificationStatus = params.draft.verificationStatus || 'UNVERIFIED';
+  if (safeStatus === 'FIELD_VERIFIED' && (!coordsValid || cleanSource.length < 3)) {
+    throw new Error('FIELD_VERIFIED places require valid coordinates and a verification source (at least 3 characters).');
+  }
+  if (safeStatus === 'SOURCE_VERIFIED' && !coordsValid) {
+    safeStatus = 'UNVERIFIED';
+  }
+
+  // Strictly publish ONLY explicitly approved FIELD_VERIFIED records.
+  const safeActive =
+    Boolean(params.draft.isActive) &&
+    coordsValid &&
+    cleanSource.length >= 3 &&
+    safeStatus === 'FIELD_VERIFIED';
+
+  const isFieldVerifiedNow = safeStatus === 'FIELD_VERIFIED';
+  const verifiedByUid = isFieldVerifiedNow
+    ? (params.actor?.uid || params.existing?.verifiedByUid || params.createdByUid).slice(0, 128)
+    : params.existing?.verifiedByUid && safeStatus === 'SOURCE_VERIFIED'
+      ? params.existing.verifiedByUid.slice(0, 128)
+      : '';
+  const verifiedByName = isFieldVerifiedNow
+    ? (params.actor?.name || params.existing?.verifiedByName || 'Admin').slice(0, 120)
+    : '';
+  const verifiedAt = isFieldVerifiedNow
+    ? (params.existing?.verificationStatus === 'FIELD_VERIFIED' && params.existing.verifiedAt
+        ? params.existing.verifiedAt
+        : new Date().toISOString()
+      ).slice(0, 64)
+    : '';
+
+  const payload: Record<string, unknown> = {
+    id: params.id,
+    name: cleanName,
+    aliases: Array.from(new Set(params.draft.aliases.map((s) => s.trim().slice(0, 100)).filter(Boolean))).slice(0, 24),
+    urduName: (params.draft.urduName || '').trim().slice(0, 160),
+    romanNames: Array.from(new Set(params.draft.romanNames.map((s) => s.trim().slice(0, 100)).filter(Boolean))).slice(0, 24),
+    category: params.draft.category || 'neighbourhood',
+    city: (params.draft.city || 'Nowshera').trim().slice(0, 100) || 'Nowshera',
+    locality: (params.draft.locality || '').trim().slice(0, 140),
+    parentLocationId: (params.draft.parentLocationId || '').trim().slice(0, 128),
+    phase: (params.draft.phase || '').trim().slice(0, 64),
+    block: (params.draft.block || '').trim().slice(0, 64),
+    street: (params.draft.street || '').trim().slice(0, 120),
+    latitude,
+    longitude,
+    geometryType:
+      coordsValid
+        ? params.draft.geometryType === 'polygon_ref'
+          ? 'polygon_ref'
+          : 'point'
+        : 'unknown',
+    plusCode: (params.draft.plusCode || '').trim().slice(0, 32),
+    googleMapsUrl: safeUrl,
+    source: cleanSource,
+    verificationStatus: safeStatus,
+    confidenceLevel: params.draft.confidenceLevel || (isFieldVerifiedNow ? 'HIGH' : coordsValid ? 'MEDIUM' : 'LOW'),
+    notes: (params.draft.notes || '').trim().slice(0, 600),
+    isActive: safeActive,
+    verifiedByUid,
+    verifiedByName,
+    verifiedAt,
+    createdByUid: params.existing?.createdByUid || params.createdByUid,
+  };
+
+  return { payload, safeActive, safeStatus };
+}
+
+export function subscribeLocalPlaces(
+  onData: (rows: LocalPlaceRecord[]) => void,
+  onError?: (err: unknown) => void,
+): () => void {
+  const q = query(collection(db, 'localPlaces'), orderBy('name', 'asc'), limit(500));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const rows: LocalPlaceRecord[] = snap.docs.map((d) => ({
+        ...(d.data() as LocalPlaceRecord),
+        id: d.id,
+      }));
+      onData(rows);
+    },
+    (err) => {
+      if (onError) onError(err);
+      else handleFirestoreError(err, OperationType.LIST, 'localPlaces');
+    },
+  );
+}
+
+export async function adminSaveLocalPlace(params: {
+  id?: string;
+  draft: LocalPlaceDraft;
+  actor?: AuditActor;
+  createdByUid: string;
+  existing?: LocalPlaceRecord | null;
+  reason?: string;
+}): Promise<string> {
+  const placeId = sanitizeLocalPlaceId(
+    params.existing?.id || params.id || makeLocalPlaceId(params.draft.name),
+  );
+  const { payload, safeActive, safeStatus } = buildValidatedLocalPlacePayload({
+    id: placeId,
+    draft: params.draft,
+    actor: params.actor,
+    createdByUid: params.createdByUid,
+    existing: params.existing,
+  });
+
+  const ref = doc(db, 'localPlaces', placeId);
+  try {
+    if (params.existing) {
+      await updateDoc(ref, {
+        ...payload,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        ...payload,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    if (params.actor) {
+      await writeAuditLog({
+        actor: params.actor,
+        action: !params.existing
+          ? 'local_place_created'
+          : safeStatus === 'FIELD_VERIFIED'
+            ? 'local_place_field_verified'
+            : 'local_place_updated',
+        targetType: 'locality',
+        targetId: placeId,
+        previousValue: params.existing
+          ? `${params.existing.name} · ${params.existing.verificationStatus} (${params.existing.latitude ?? 'null'}, ${params.existing.longitude ?? 'null'})`
+          : 'New localPlace record',
+        newValue: `${String(payload.name)} · ${safeStatus} · ${safeActive ? 'live' : 'hidden'} (${payload.latitude ?? 'null'}, ${payload.longitude ?? 'null'})`,
+        reason: (params.reason || String(payload.source) || 'Admin local place update').slice(0, 400),
+      });
+    }
+
+    return placeId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `localPlaces/${placeId}`);
+  }
+}
+
+export async function adminDeleteLocalPlace(
+  placeId: string,
+  meta?: { name?: string; actor?: AuditActor; reason?: string },
+): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'localPlaces', placeId));
+    if (meta?.actor) {
+      await writeAuditLog({
+        actor: meta.actor,
+        action: 'local_place_deleted',
+        targetType: 'locality',
+        targetId: placeId,
+        previousValue: meta.name || placeId,
+        newValue: 'deleted',
+        reason: (meta.reason || 'Deleted local place record').slice(0, 400),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `localPlaces/${placeId}`);
+  }
+}
+
+export interface BatchImportResult {
+  created: number;
+  updated: number;
+  skippedVerified: number;
+  skippedExcluded: number;
+  failed: number;
+  errors: string[];
+}
+
+/**
+ * Idempotent chunked batch import into /localPlaces.
+ * Never deletes existing records and never silently overwrites VERIFIED records unless overwriteVerified is true.
+ */
+export async function adminBatchImportLocalPlaces(params: {
+  items: Array<{ id: string; draft: LocalPlaceDraft }>;
+  actor: AuditActor;
+  createdByUid: string;
+  overwriteVerified?: boolean;
+}): Promise<BatchImportResult> {
+  const result: BatchImportResult = {
+    created: 0,
+    updated: 0,
+    skippedVerified: 0,
+    skippedExcluded: 0,
+    failed: 0,
+    errors: [],
+  };
+
+  // Single bounded snapshot to stay idempotent & protect existing VERIFIED records
+  const existingSnap = await getDocs(query(collection(db, 'localPlaces'), limit(500)));
+  const existingMap = new Map<string, LocalPlaceRecord>();
+  existingSnap.docs.forEach((d) => {
+    existingMap.set(d.id, { ...(d.data() as LocalPlaceRecord), id: d.id });
+  });
+
+  // Resolve parentLocationId hints inside this batch before writing
+  const nameToId = new Map<string, string>();
+  existingMap.forEach((rec) => {
+    nameToId.set(rec.name.trim().toLowerCase(), rec.id);
+  });
+  for (const item of params.items) {
+    const id = sanitizeLocalPlaceId(item.id || `lp_${slugifyPlaceId(item.draft.name)}`);
+    nameToId.set(item.draft.name.trim().toLowerCase(), id);
+  }
+
+  const CHUNK_SIZE = 100;
+  for (let start = 0; start < params.items.length; start += CHUNK_SIZE) {
+    const slice = params.items.slice(start, start + CHUNK_SIZE);
+    const batch = writeBatch(db);
+    let opsInBatch = 0;
+    let chunkCreated = 0;
+    let chunkUpdated = 0;
+
+    for (const item of slice) {
+      const placeId = sanitizeLocalPlaceId(item.id || makeLocalPlaceId(item.draft.name));
+      const excl = isExcludedPlaceName(item.draft.name);
+      if (excl.excluded) {
+        result.skippedExcluded += 1;
+        continue;
+      }
+
+      const existing = existingMap.get(placeId) || null;
+      if (existing && existing.verificationStatus === 'FIELD_VERIFIED' && !params.overwriteVerified) {
+        result.skippedVerified += 1;
+        continue;
+      }
+
+      // Auto-link parentLocationId only when an unambiguous matching record exists
+      const resolvedParentId =
+        item.draft.parentLocationId ||
+        (item.draft.parentNameHint
+          ? nameToId.get(item.draft.parentNameHint.trim().toLowerCase()) || ''
+          : '');
+      const draftWithParent: LocalPlaceDraft = {
+        ...item.draft,
+        parentLocationId: resolvedParentId === placeId ? '' : resolvedParentId,
+      };
+
+      try {
+        const { payload } = buildValidatedLocalPlacePayload({
+          id: placeId,
+          draft: draftWithParent,
+          actor: params.actor,
+          createdByUid: params.createdByUid,
+          existing,
+        });
+        const ref = doc(db, 'localPlaces', placeId);
+        if (existing) {
+          batch.update(ref, { ...payload, updatedAt: serverTimestamp() });
+          chunkUpdated += 1;
+        } else {
+          batch.set(ref, { ...payload, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+          chunkCreated += 1;
+        }
+        opsInBatch += 1;
+      } catch (err) {
+        result.failed += 1;
+        result.errors.push(`${item.draft.name}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+
+    if (opsInBatch > 0) {
+      await batch.commit();
+      result.created += chunkCreated;
+      result.updated += chunkUpdated;
+    }
+  }
+
+  try {
+    await writeAuditLog({
+      actor: params.actor,
+      action: 'local_places_batch_import',
+      targetType: 'locality',
+      targetId: `batch_${Date.now().toString(36)}`,
+      previousValue: `items=${params.items.length}`,
+      newValue: `created=${result.created}, updated=${result.updated}, skippedVerified=${result.skippedVerified}, skippedExcluded=${result.skippedExcluded}, failed=${result.failed}`,
+      reason: 'Admin idempotent batch import into localPlaces database',
+    });
+  } catch {
+    // Non-blocking audit log warning
+  }
+
+  return result;
+}
 

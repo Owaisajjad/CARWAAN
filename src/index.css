@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "leaflet/dist/leaflet.css";
+@import "maplibre-gl/dist/maplibre-gl.css";
 
 @theme {
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
@@ -20,6 +21,70 @@
 }
 
 @layer base {
+  :root {
+    --cw-shared-active-bg: #E7F0EC;
+    --cw-shared-active-border: #0E4D3A;
+    --cw-shared-active-title: #0E4D3A;
+    --cw-shared-active-sub: #3A5248;
+
+    --cw-private-active-bg: #FDF3E3;
+    --cw-private-active-border: #9A5806;
+    --cw-private-active-title: #7C4A03;
+    --cw-private-active-sub: #5F4319;
+
+    --cw-option-bg: #FFFFFF;
+    --cw-option-border: #DCE3DF;
+    --cw-option-title: #14201B;
+    --cw-option-sub: #52635B;
+
+    --cw-fare-shared-bg: #EBF3EF;
+    --cw-fare-shared-border: #BBD3C8;
+    --cw-fare-shared-amount: #0E4D3A;
+
+    --cw-fare-private-bg: #FEF6E8;
+    --cw-fare-private-border: #EBCB96;
+    --cw-fare-private-amount: #7C4A03;
+
+    --cw-gps-bg: #F6F8F6;
+    --cw-gps-border: #DCE3DF;
+    --cw-gps-ink: #34473E;
+
+    --cw-mark-bg: #FEF08A;
+    --cw-mark-ink: #14201B;
+  }
+
+  html.dark {
+    --cw-shared-active-bg: #0E4D3A;
+    --cw-shared-active-border: #34D399;
+    --cw-shared-active-title: #FFFFFF;
+    --cw-shared-active-sub: #D6EAE1;
+
+    --cw-private-active-bg: #123D32;
+    --cw-private-active-border: #E09F3E;
+    --cw-private-active-title: #FFFFFF;
+    --cw-private-active-sub: #E5EADF;
+
+    --cw-option-bg: #141917;
+    --cw-option-border: #2C3531;
+    --cw-option-title: #F2F6F4;
+    --cw-option-sub: #A7B5AE;
+
+    --cw-fare-shared-bg: #0F261F;
+    --cw-fare-shared-border: #245A47;
+    --cw-fare-shared-amount: #6EE7B7;
+
+    --cw-fare-private-bg: #1E241F;
+    --cw-fare-private-border: #A87628;
+    --cw-fare-private-amount: #FCD38D;
+
+    --cw-gps-bg: #151A18;
+    --cw-gps-border: #2B332F;
+    --cw-gps-ink: #D5E0DA;
+
+    --cw-mark-bg: #3D6B57;
+    --cw-mark-ink: #FFFFFF;
+  }
+
   html {
     font-family: var(--font-sans);
     background-color: var(--color-carwaan-canvas);
@@ -92,21 +157,30 @@ html.dark .bg-\[\#E7F0EC\],
 html.dark .bg-\[\#E7F0EC\]\/80,
 html.dark .bg-\[\#E7F0EC\]\/75,
 html.dark .bg-\[\#E7F0EC\]\/70,
+html.dark .bg-\[\#E7F0EC\]\/65,
 html.dark .bg-\[\#E7F0EC\]\/60,
-html.dark .bg-\[\#D5E4DD\] {
+html.dark .bg-\[\#D5E4DD\],
+html.dark .bg-\[\#F1F6F3\] {
   background-color: #112A22 !important;
 }
 
 html.dark .bg-\[\#FDF3E3\],
+html.dark .bg-\[\#FDF3E3\]\/90,
+html.dark .bg-\[\#FDF3E3\]\/80,
 html.dark .bg-\[\#FDF3E3\]\/75,
 html.dark .bg-\[\#FDF3E3\]\/70,
+html.dark .bg-\[\#FDF3E3\]\/65,
 html.dark .bg-\[\#FDF3E3\]\/60,
 html.dark .bg-\[\#FFF9EE\],
+html.dark .bg-\[\#FFFBEB\],
+html.dark .bg-\[\#FEF3C7\],
 html.dark .bg-\[\#FAE7C7\] {
   background-color: #2B2010 !important;
 }
 
 html.dark .bg-\[\#FEF2F2\],
+html.dark .bg-\[\#FEF2F2\]\/80,
+html.dark .bg-\[\#FEF2F2\]\/70,
 html.dark .bg-\[\#FEF2F2\]\/60,
 html.dark .bg-\[\#FEE2E2\] {
   background-color: #2C1414 !important;
@@ -153,7 +227,8 @@ html.dark .focus\:bg-white:focus {
 }
 
 /* Text */
-html.dark .text-\[\#14201B\] {
+html.dark .text-\[\#14201B\],
+html.dark .text-\[\#123D32\] {
   color: #F2F6F4 !important;
 }
 
@@ -170,7 +245,8 @@ html.dark .text-\[\#C26E08\] {
   color: #F5A63B !important;
 }
 
-html.dark .text-\[\#9A5806\] {
+html.dark .text-\[\#9A5806\],
+html.dark .text-\[\#9A5506\] {
   color: #F6BD68 !important;
 }
 
@@ -200,8 +276,10 @@ html.dark .bg-\[\#C26E08\] .text-white {
 }
 
 /* Borders & Dividers */
-html.dark .border-\[\#DCE3DF\] {
-  border-color: #272D2A !important;
+html.dark .border-\[\#DCE3DF\],
+html.dark .border-\[\#DCE3DF\]\/80,
+html.dark .border-\[\#DCE3DF\]\/60 {
+  border-color: #2B332F !important;
 }
 
 html.dark .border-\[\#B8D2C6\],
@@ -262,15 +340,16 @@ html.dark input:disabled,
 html.dark button:disabled,
 html.dark select:disabled,
 html.dark textarea:disabled {
-  opacity: 0.52;
+  opacity: 0.78;
 }
 
 html.dark[dir="rtl"] body {
   color: #F2F6F4;
 }
 
-/* Leaflet styling */
-.leaflet-container {
+/* MapLibre GL & Leaflet styling (real native light/dark styles — no CSS invert hack!) */
+.leaflet-container,
+.maplibregl-map {
   font-family: var(--font-sans);
   background-color: #E7ECE9;
   z-index: 1;
@@ -278,12 +357,68 @@ html.dark[dir="rtl"] body {
   height: 100%;
 }
 
-html.dark .leaflet-container {
-  background-color: #111412;
+html.dark .leaflet-container,
+html.dark .maplibregl-map {
+  background-color: #141D19;
 }
 
-html.dark .leaflet-tile-pane {
-  filter: invert(1) hue-rotate(180deg) brightness(0.86) contrast(0.92) saturate(0.85);
+.maplibregl-ctrl-group {
+  border-radius: 10px !important;
+  overflow: hidden;
+  border: 1px solid #DCE3DF !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12) !important;
+}
+
+.maplibregl-ctrl-group button {
+  background-color: rgba(255, 255, 255, 0.95) !important;
+  color: #14201B !important;
+}
+
+.maplibregl-ctrl-group button:hover {
+  background-color: #E7F0EC !important;
+}
+
+html.dark .maplibregl-ctrl-group {
+  border-color: #2C3A33 !important;
+}
+
+html.dark .maplibregl-ctrl-group button {
+  background-color: rgba(20, 26, 23, 0.94) !important;
+  color: #F2F6F4 !important;
+}
+
+html.dark .maplibregl-ctrl-group button:hover {
+  background-color: #1E2E27 !important;
+}
+
+html.dark .maplibregl-ctrl-group button .maplibregl-ctrl-icon {
+  filter: invert(1) brightness(1.1);
+}
+
+.maplibregl-ctrl-attrib {
+  font-size: 9.5px !important;
+  background-color: rgba(255, 255, 255, 0.86) !important;
+  color: #3A4D44 !important;
+}
+
+html.dark .maplibregl-ctrl-attrib {
+  background-color: rgba(16, 22, 19, 0.88) !important;
+  color: #C3D2CA !important;
+}
+
+html.dark .maplibregl-ctrl-attrib a {
+  color: #6EE7B7 !important;
+}
+
+html.dark .maplibregl-popup-content {
+  background-color: #141A17 !important;
+  color: #F2F6F4 !important;
+  border: 1px solid #2A3831;
+}
+
+html.dark .maplibregl-popup-tip {
+  border-top-color: #141A17 !important;
+  border-bottom-color: #141A17 !important;
 }
 
 html.dark .leaflet-control-zoom a {
@@ -317,8 +452,279 @@ html.dark .leaflet-popup-tip {
   max-height: none !important;
 }
 
-.carwaan-picking .leaflet-container {
+.carwaan-picking .leaflet-container,
+.carwaan-picking .maplibregl-canvas {
   cursor: crosshair !important;
+}
+
+/* CARwaan interactive locality labels */
+.carwaan-locality-icon {
+  background: transparent !important;
+  border: none !important;
+}
+
+.carwaan-locality-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  cursor: pointer;
+  transform: translate(-50%, -50%);
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #123D32;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(18, 61, 50, 0.2);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+  transition: transform 140ms ease, background-color 140ms ease, border-color 140ms ease;
+}
+
+.carwaan-locality-chip:hover {
+  background: #FFFFFF;
+  border-color: #0E4D3A;
+  transform: translate(-50%, -50%) scale(1.04);
+}
+
+.carwaan-locality-chip--minor {
+  font-size: 10px;
+  font-weight: 600;
+  color: #1F352E;
+  padding: 1.5px 5px;
+  background: rgba(255, 255, 255, 0.84);
+  border-color: rgba(18, 61, 50, 0.16);
+}
+
+.carwaan-locality-chip--urdu {
+  font-family: var(--font-urdu);
+  font-size: 11.5px;
+  line-height: 1.65;
+  padding: 1px 7px;
+}
+
+.carwaan-locality-chip--minor.carwaan-locality-chip--urdu {
+  font-size: 10.5px;
+}
+
+.carwaan-locality-chip--active {
+  background: #0E4D3A !important;
+  color: #FFFFFF !important;
+  border-color: #FFFFFF !important;
+  box-shadow: 0 2px 8px rgba(14, 77, 58, 0.38);
+}
+
+.carwaan-locality-chip--dest {
+  background: #C26E08 !important;
+  color: #FFFFFF !important;
+  border-color: #FFFFFF !important;
+  box-shadow: 0 2px 8px rgba(194, 110, 8, 0.38);
+}
+
+.carwaan-locality-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+  background: #0E4D3A;
+  flex-shrink: 0;
+}
+
+.carwaan-locality-chip--minor .carwaan-locality-dot {
+  width: 4px;
+  height: 4px;
+  background: #52635B;
+}
+
+.carwaan-locality-chip--active .carwaan-locality-dot,
+.carwaan-locality-chip--dest .carwaan-locality-dot {
+  background: #FFFFFF;
+}
+
+html.dark .carwaan-locality-chip {
+  color: #E7F5EE;
+  background: rgba(16, 22, 19, 0.9);
+  border-color: rgba(52, 211, 153, 0.32);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+}
+
+html.dark .carwaan-locality-chip:hover {
+  background: #16241F;
+  border-color: #34D399;
+}
+
+html.dark .carwaan-locality-chip--minor {
+  color: #C7DBD1;
+  border-color: rgba(162, 176, 169, 0.25);
+}
+
+html.dark .carwaan-locality-dot {
+  background: #34D399;
+}
+
+html.dark .carwaan-locality-chip--minor .carwaan-locality-dot {
+  background: #A2B0A9;
+}
+
+.carwaan-locality-popup {
+  min-width: 175px;
+  font-family: var(--font-sans);
+}
+
+.carwaan-locality-popup__title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #14201B;
+  margin-bottom: 2px;
+}
+
+.carwaan-locality-popup__sub {
+  font-size: 11px;
+  color: #52635B;
+  margin-bottom: 4px;
+}
+
+.carwaan-locality-popup__verify {
+  font-size: 10px;
+  font-weight: 600;
+  color: #0E4D3A;
+  margin-bottom: 8px;
+  line-height: 1.3;
+}
+
+.carwaan-locality-popup__verify--pending {
+  color: #9A5506;
+}
+
+.carwaan-locality-popup__actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.carwaan-locality-popup__btn {
+  border: none;
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  color: #FFFFFF;
+  background: #0E4D3A;
+}
+
+.carwaan-locality-popup__btn--dest {
+  background: #C26E08;
+}
+
+html.dark .carwaan-locality-popup__title {
+  color: #F2F6F4;
+}
+
+html.dark .carwaan-locality-popup__sub {
+  color: #A2B0A9;
+}
+
+html.dark .carwaan-locality-popup__verify {
+  color: #6EE7B7;
+}
+
+html.dark .carwaan-locality-popup__verify--pending {
+  color: #FCD34D;
+}
+
+.carwaan-sheet-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.carwaan-sheet-scroll::-webkit-scrollbar-thumb {
+  background: rgba(18, 61, 50, 0.22);
+  border-radius: 9999px;
+}
+
+html.dark .carwaan-sheet-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+/* Semantic booking UI classes (consistent across light & dark themes) */
+.cw-ride-option {
+  background-color: var(--cw-option-bg);
+  border: 1.5px solid var(--cw-option-border);
+  color: var(--cw-option-title);
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.cw-ride-option:hover {
+  border-color: #0E4D3A;
+}
+
+html.dark .cw-ride-option:hover {
+  border-color: #34D399;
+}
+
+.cw-ride-option__title {
+  color: var(--cw-option-title);
+}
+
+.cw-ride-option__sub {
+  color: var(--cw-option-sub);
+}
+
+.cw-ride-option--shared-active {
+  background-color: var(--cw-shared-active-bg);
+  border-color: var(--cw-shared-active-border);
+}
+
+.cw-ride-option--shared-active .cw-ride-option__title {
+  color: var(--cw-shared-active-title);
+}
+
+.cw-ride-option--shared-active .cw-ride-option__sub {
+  color: var(--cw-shared-active-sub);
+}
+
+.cw-ride-option--private-active {
+  background-color: var(--cw-private-active-bg);
+  border-color: var(--cw-private-active-border);
+}
+
+.cw-ride-option--private-active .cw-ride-option__title {
+  color: var(--cw-private-active-title);
+}
+
+.cw-ride-option--private-active .cw-ride-option__sub {
+  color: var(--cw-private-active-sub);
+}
+
+.cw-fare-card--shared {
+  background-color: var(--cw-fare-shared-bg);
+  border: 1px solid var(--cw-fare-shared-border);
+}
+
+.cw-fare-card--shared .cw-fare-amount {
+  color: var(--cw-fare-shared-amount);
+}
+
+.cw-fare-card--private {
+  background-color: var(--cw-fare-private-bg);
+  border: 1px solid var(--cw-fare-private-border);
+}
+
+.cw-fare-card--private .cw-fare-amount {
+  color: var(--cw-fare-private-amount);
+}
+
+.cw-gps-card {
+  background-color: var(--cw-gps-bg);
+  border: 1px solid var(--cw-gps-border);
+  color: var(--cw-gps-ink);
+}
+
+.cw-mark {
+  background-color: var(--cw-mark-bg);
+  color: var(--cw-mark-ink);
+  border-radius: 3px;
+  padding: 0 2px;
 }
 
 /* Safe-area helpers for notched mobile / installed PWA */
